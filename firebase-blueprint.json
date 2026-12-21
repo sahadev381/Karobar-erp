@@ -1,0 +1,705 @@
+{
+  "entities": {
+    "ShopProfile": {
+      "title": "Shop Profile",
+      "description": "Owner-scoped retail shop ERP configuration and preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the shop owner."
+        },
+        "shopName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name of the retail shop."
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["NPR"],
+          "description": "ISO currency code fixed to Nepali Rupee (NPR / NRS)."
+        },
+        "taxRate": {
+          "type": "number",
+          "description": "Default sales tax percentage (0 to 50)."
+        },
+        "sampleSeeded": {
+          "type": "boolean",
+          "description": "Flag ensuring demo retail data is seeded at most once."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["ownerId", "shopName", "currency", "taxRate", "sampleSeeded", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Inventory Product",
+      "description": "SKU-level retail product tracked in the Inventory sheet.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-\\.]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "supplierName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "costPrice": {
+          "type": "number"
+        },
+        "sellPrice": {
+          "type": "number"
+        },
+        "stockQty": {
+          "type": "number"
+        },
+        "reorderLevel": {
+          "type": "number"
+        },
+        "wholesalePrice": {
+          "type": "number"
+        },
+        "mrpPrice": {
+          "type": "number"
+        },
+        "barcode": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "imageDataUrl": {
+          "type": "string",
+          "maxLength": 40000
+        },
+        "batchNo": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "expiryDate": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "sku", "name", "category", "supplierName", "unit", "costPrice", "sellPrice", "stockQty", "reorderLevel", "createdAt", "updatedAt"]
+    },
+    "Sale": {
+      "title": "Sales Ledger Entry",
+      "description": "Retail sale invoice row in the Sales sheet.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invoiceNo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "productId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "qty": {
+          "type": "number"
+        },
+        "unitPrice": {
+          "type": "number"
+        },
+        "unitCost": {
+          "type": "number"
+        },
+        "discount": {
+          "type": "number"
+        },
+        "taxAmount": {
+          "type": "number"
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "grossProfit": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Cash", "Card", "Bank Transfer", "Digital Wallet", "Credit"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Paid", "Pending", "Partial", "Voided"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "invoiceNo", "date", "customerName", "productId", "sku", "productName", "qty", "unitPrice", "unitCost", "discount", "taxAmount", "totalAmount", "grossProfit", "paymentMethod", "status", "createdAt", "updatedAt"]
+    },
+    "Purchase": {
+      "title": "Purchase Order Entry",
+      "description": "Supplier purchase order and stock-inward entry in the Purchases sheet.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "poNo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "supplierName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "productId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "qty": {
+          "type": "number"
+        },
+        "unitCost": {
+          "type": "number"
+        },
+        "totalCost": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Ordered", "Received", "Cancelled"]
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["Paid", "Unpaid", "Partial"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "poNo", "date", "supplierName", "productId", "sku", "productName", "qty", "unitCost", "totalCost", "status", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Operating Expense",
+      "description": "Shop operating expense entry in the Expenses sheet.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "refNo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Rent", "Utilities", "Payroll", "Logistics", "Marketing", "Supplies", "Maintenance", "Other"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "amount": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Cash", "Card", "Bank Transfer", "Digital Wallet"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "refNo", "date", "category", "description", "amount", "paymentMethod", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer Record",
+      "description": "Owner-private retail customer directory record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "balanceDue": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "phone", "email", "balanceDue", "notes", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier Record",
+      "description": "Owner-private retail supplier directory record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "contactPerson": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "leadTimeDays": {
+          "type": "number"
+        },
+        "balanceOwed": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "contactPerson", "phone", "email", "leadTimeDays", "balanceOwed", "notes", "createdAt", "updatedAt"]
+    },
+    "ScratchCell": {
+      "title": "Formula Scratchpad Cell",
+      "description": "Native Excel-style cell stored for the interactive Formula Workbench sheet.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "row": {
+          "type": "number"
+        },
+        "col": {
+          "type": "number"
+        },
+        "raw": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "row", "col", "raw", "updatedAt"]
+    },
+    "BillTemplate": {
+      "title": "Bill Designer Template",
+      "description": "Customizable invoice and receipt layout settings saved by the shop owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "paperSize": {
+          "type": "string",
+          "enum": ["A4", "80mm", "58mm"]
+        },
+        "invoiceTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "shopName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "tagline": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "panVatNo": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "accentColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "footerNote": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "termsNote": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "showPanVat": { "type": "boolean" },
+        "showCustomerPhone": { "type": "boolean" },
+        "showSku": { "type": "boolean" },
+        "showDiscount": { "type": "boolean" },
+        "showTax": { "type": "boolean" },
+        "showPaymentMethod": { "type": "boolean" },
+        "showSignature": { "type": "boolean" },
+        "showTerms": { "type": "boolean" },
+        "qrLabel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "qrPaymentId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "paperSize",
+        "invoiceTitle",
+        "shopName",
+        "tagline",
+        "address",
+        "phone",
+        "email",
+        "panVatNo",
+        "accentColor",
+        "footerNote",
+        "termsNote",
+        "showPanVat",
+        "showCustomerPhone",
+        "showSku",
+        "showDiscount",
+        "showTax",
+        "showPaymentMethod",
+        "showSignature",
+        "showTerms",
+        "updatedAt"
+      ]
+    },
+    "Payment": {
+      "title": "Payment In / Out Entry",
+      "description": "Cash, Bank, or Wallet payment received from customer or paid to supplier.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "refNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "type": { "type": "string", "enum": ["in", "out"] },
+        "partyType": { "type": "string", "enum": ["customer", "supplier"] },
+        "partyId": { "type": "string", "maxLength": 128 },
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "Card", "Bank Transfer", "Digital Wallet"] },
+        "accountName": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "refNo", "date", "type", "partyType", "partyId", "partyName", "amount", "paymentMethod", "accountName", "notes", "createdAt", "updatedAt"]
+    },
+    "Estimate": {
+      "title": "Estimate / Quotation",
+      "description": "Customer price quotation that can be converted into a live sale invoice.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "estimateNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "validUntil": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "items": { "type": "array" },
+        "discount": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Open", "Converted", "Expired"] },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "estimateNo", "date", "validUntil", "customerName", "items", "discount", "taxAmount", "totalAmount", "status", "notes", "createdAt", "updatedAt"]
+    },
+    "Account": {
+      "title": "Cash / Bank / Wallet Account",
+      "description": "Track balances separately across Cash in Hand, eSewa/Khalti/Fonepay, and Bank accounts.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "type": { "type": "string", "enum": ["Cash", "Bank", "Digital Wallet"] },
+        "accountNo": { "type": "string", "maxLength": 60 },
+        "balance": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "type", "accountNo", "balance", "notes", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "Shop Staff Role Record",
+      "description": "Role configuration for shop team members.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Owner", "Manager", "Cashier", "Stock Keeper"] },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "phone", "email", "role", "active", "notes", "createdAt", "updatedAt"]
+    },
+    "SalesReturn": {
+      "title": "Sales Return / Credit Note",
+      "description": "Customer return entry restoring stock and adjusting Udhaaro balance or cash/wallet refund.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creditNoteNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "invoiceNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "totalRefund": { "type": "number" },
+        "refundMethod": { "type": "string", "enum": ["Cash", "Digital Wallet", "Bank Transfer", "Adjust Udhaaro"] },
+        "accountName": { "type": "string", "maxLength": 80 },
+        "reason": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "creditNoteNo", "invoiceNo", "date", "customerId", "customerName", "items", "subtotal", "taxAmount", "totalRefund", "refundMethod", "accountName", "reason", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/ShopProfile" },
+      "description": "Shop profile and workbook configuration owned by the authenticated user."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Inventory sheet SKU records for the user's shop."
+    },
+    "/users/{userId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Sale" },
+      "description": "Sales ledger invoice rows for the user's shop."
+    },
+    "/users/{userId}/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "Supplier purchase order rows for the user's shop."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Operating expense rows for the user's shop."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Private customer records containing contact details for the user's shop."
+    },
+    "/users/{userId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Private supplier records containing contact details for the user's shop."
+    },
+    "/users/{userId}/scratchCells/{cellId}": {
+      "schema": { "$ref": "#/entities/ScratchCell" },
+      "description": "Editable formula workbench cell documents keyed by spreadsheet address (e.g., A1, B4)."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/BillTemplate" },
+      "description": "Shop-specific document settings including the saved Bill Designer template."
+    },
+    "/users/{userId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Payment In and Payment Out ledger entries."
+    },
+    "/users/{userId}/estimates/{estimateId}": {
+      "schema": { "$ref": "#/entities/Estimate" },
+      "description": "Customer quotations and estimates."
+    },
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "Cash, Bank, and Digital Wallet accounts."
+    },
+    "/users/{userId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Shop staff members and assigned roles."
+    },
+    "/users/{userId}/salesReturns/{returnId}": {
+      "schema": { "$ref": "#/entities/SalesReturn" },
+      "description": "Customer sales returns and credit notes."
+    }
+  }
+}

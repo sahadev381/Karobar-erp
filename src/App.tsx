@@ -1,0 +1,969 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import { auth, signOutUser } from './lib/firebase';
+import {
+  AccountInput,
+  EstimateInput,
+  MultiSaleHeaderInput,
+  MultiSaleLineInput,
+  PaymentInput,
+  ProductInput,
+  PurchaseInput,
+  SalesReturnInput,
+  StaffInput,
+  batchImportExpenses,
+  batchImportProducts,
+  batchImportSales,
+  createAccount,
+  createCustomer,
+  createEstimate,
+  createExpense,
+  createMultiItemSale,
+  createPayment,
+  createProduct,
+  createPurchase,
+  createSalesReturn,
+  createStaffMember,
+  createSupplier,
+  deleteAccount,
+  deleteCustomer,
+  deleteEstimate,
+  deleteExpense,
+  deletePayment,
+  deleteProduct,
+  deletePurchase,
+  deleteSale,
+  deleteSalesReturn,
+  deleteStaffMember,
+  deleteSupplier,
+  ensureShopProfile,
+  fetchAllWorkbookData,
+  fetchBillTemplate,
+  saveBillTemplate,
+  saveScratchCell,
+  seedSampleRetailData,
+  transferBetweenAccounts,
+  updateCustomer,
+  updateEstimateStatus,
+  updateExpense,
+  updateProduct,
+  updatePurchaseStatus,
+  updateSaleStatus,
+  updateShopSettings,
+  updateStaffMember,
+  updateSupplier,
+} from './lib/erpService';
+import { exportFullWorkbook } from './lib/excelIO';
+import {
+  Account,
+  BillTemplate,
+  CurrencyCode,
+  Customer,
+  DEFAULT_SHOP_PREFS,
+  Estimate,
+  Expense,
+  PartyType,
+  Payment,
+  PaymentDirection,
+  PaymentMethod,
+  PaymentStatus,
+  Product,
+  Purchase,
+  PurchaseStatus,
+  ROLE_ALLOWED_SHEETS,
+  Sale,
+  SalesReturn,
+  SaleStatus,
+  ScratchCell,
+  SheetId,
+  ShopPrefs,
+  ShopProfile,
+  StaffMember,
+  StaffRole,
+  Supplier,
+  computeMetrics,
+  createDefaultBillTemplate,
+  todayIso,
+} from './types/erp';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { AuthGate } from './components/AuthGate';
+import { WorkbookShell } from './components/WorkbookShell';
+import { ActiveCellInfo } from './components/SpreadsheetGrid';
+import { DashboardView } from './components/DashboardView';
+import { DaybookSheet } from './components/DaybookSheet';
+import { ReportsView } from './components/ReportsView';
+import { PosView } from './components/PosView';
+import { InventorySheet } from './components/InventorySheet';
+import { NewSaleModal, SalesSheet } from './components/SalesSheet';
+import { EstimatesSheet } from './components/EstimatesSheet';
+import { PurchasesSheet } from './components/PurchasesSheet';
+import { ExpensesSheet } from './components/ExpensesSheet';
+import { CustomersSheet, SuppliersSheet } from './components/PartiesSheet';
+import { PaymentsSheet, RecordPaymentModal } from './components/PaymentsSheet';
+import { AccountsSheet } from './components/AccountsSheet';
+import { PartyLedgerModal } from './components/PartyLedgerModal';
+import { BillDesignerSheet } from './components/BillDesignerSheet';
+import { FormulaSheet } from './components/FormulaSheet';
+import { StaffRolesSheet } from './components/StaffRolesSheet';
+import { ExcelImportModal } from './components/ExcelImportModal';
+import { SettingsModal } from './components/SettingsModal';
+
+const PREFS_KEY = 'ledgersheet_prefs_v1';
+const ROLE_KEY = 'ledgersheet_active_role_v1';
+
+function loadPrefs(): ShopPrefs {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return DEFAULT_SHOP_PREFS;
+    return { ...DEFAULT_SHOP_PREFS, ...(JSON.parse(raw) as Partial<ShopPrefs>) };
+  } catch {
+    return DEFAULT_SHOP_PREFS;
+  }
+}
+
+function loadActiveRole(): StaffRole {
+  try {
+    const raw = localStorage.getItem(ROLE_KEY) as StaffRole | null;
+    if (raw && ROLE_ALLOWED_SHEETS[raw]) return raw;
+  } catch {
+    // Ignore storage issues
+  }
+  return 'Owner';
+}
+
+function RetailErpApp() {
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [loadingData, setLoadingData] = useState(false);
+
+  const [profile, setProfile] = useState<ShopProfile | null>(null);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [salesReturns, setSalesReturns] = useState<SalesReturn[]>([]);
+  const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [estimates, setEstimates] = useState<Estimate[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [scratchCells, setScratchCells] = useState<ScratchCell[]>([]);
+  const [billTemplate, setBillTemplate] = useState<BillTemplate>(() => createDefaultBillTemplate());
+
+  const [prefs, setPrefs] = useState<ShopPrefs>(loadPrefs);
+  const [activeRole, setActiveRole] = useState<StaffRole>(loadActiveRole);
+  const [activeSheet, setActiveSheet] = useState<SheetId>('dashboard');
+  const [activeCell, setActiveCell] = useState<ActiveCellInfo | null>(null);
+
+  const [showImport, setShowImport] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showNewSale, setShowNewSale] = useState(false);
+  const [paymentModal, setPaymentModal] = useState<{
+    type: PaymentDirection;
+    partyType?: PartyType;
+    partyId?: string;
+    partyName?: string;
+  } | null>(null);
+  const [ledgerModal, setLedgerModal] = useState<{
+    partyType: PartyType;
+    partyId: string;
+  } | null>(null);
+
+  const [seeding, setSeeding] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const notify = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 2800);
+  }, []);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+    });
+    return unsub;
+  }, []);
+
+  const loadWorkbook = useCallback(async (u: User) => {
+    setLoadingData(true);
+    try {
+      const shop = await ensureShopProfile(u.uid, u.displayName);
+      setProfile(shop);
+      const [data, savedBill] = await Promise.all([
+        fetchAllWorkbookData(u.uid),
+        fetchBillTemplate(u.uid, shop.shopName),
+      ]);
+      setProducts(data.products);
+      setSales(data.sales);
+      setSalesReturns(data.salesReturns);
+      setPurchases(data.purchases);
+      setExpenses(data.expenses);
+      setCustomers(data.customers);
+      setSuppliers(data.suppliers);
+      setPayments(data.payments);
+      setEstimates(data.estimates);
+      setAccounts(data.accounts);
+      setStaff(data.staff);
+      setScratchCells(data.scratchCells);
+      setBillTemplate(savedBill);
+    } finally {
+      setLoadingData(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (authReady && user) {
+      loadWorkbook(user);
+    } else if (authReady && !user) {
+      setProfile(null);
+      setProducts([]);
+      setSales([]);
+      setSalesReturns([]);
+      setPurchases([]);
+      setExpenses([]);
+      setCustomers([]);
+      setSuppliers([]);
+      setPayments([]);
+      setEstimates([]);
+      setAccounts([]);
+      setStaff([]);
+      setScratchCells([]);
+    }
+  }, [authReady, user, loadWorkbook]);
+
+  useEffect(() => {
+    setActiveCell(null);
+  }, [activeSheet]);
+
+  const handleChangeRole = (nextRole: StaffRole) => {
+    setActiveRole(nextRole);
+    try {
+      localStorage.setItem(ROLE_KEY, nextRole);
+    } catch {
+      // Ignore storage restrictions
+    }
+    const allowed = ROLE_ALLOWED_SHEETS[nextRole];
+    if (!allowed.includes(activeSheet)) {
+      setActiveSheet(allowed[0]);
+    }
+    notify(`Switched workspace view to ${nextRole}.`);
+  };
+
+  const metrics = useMemo(
+    () => computeMetrics(products, sales, purchases, expenses, customers, suppliers),
+    [products, sales, purchases, expenses, customers, suppliers]
+  );
+
+  const uniqueInvoiceCount = useMemo(
+    () => new Set(sales.map((s) => s.invoiceNo)).size,
+    [sales]
+  );
+
+  const sheetCounts: Partial<Record<SheetId, number>> = useMemo(
+    () => ({
+      inventory: products.length,
+      sales: uniqueInvoiceCount,
+      estimates: estimates.length,
+      purchases: purchases.length,
+      expenses: expenses.length,
+      customers: customers.length,
+      suppliers: suppliers.length,
+      payments: payments.length,
+      accounts: accounts.length,
+      staff: staff.length,
+    }),
+    [
+      products.length,
+      uniqueInvoiceCount,
+      estimates.length,
+      purchases.length,
+      expenses.length,
+      customers.length,
+      suppliers.length,
+      payments.length,
+      accounts.length,
+      staff.length,
+    ]
+  );
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-xs text-slate-500">
+        Loading workspace...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthGate />;
+  }
+
+  const uid = user.uid;
+  const currency: CurrencyCode = 'NPR';
+  const shopName = profile?.shopName ?? 'My Retail Shop';
+  const nextInvoiceNo = `INV-${1001 + uniqueInvoiceCount}`;
+
+  const handleSeedSample = async () => {
+    setSeeding(true);
+    try {
+      await seedSampleRetailData(uid);
+      await loadWorkbook(user);
+      notify('Sample retail data loaded.');
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  const handleExportWorkbook = () => {
+    exportFullWorkbook({
+      shopName,
+      currency: 'NRS',
+      products,
+      sales,
+      purchases,
+      expenses,
+      customers,
+      suppliers,
+    });
+    notify('Exported full .xlsx workbook with live Excel formulas.');
+  };
+
+  const handleAddProduct = async (input: ProductInput) => {
+    const created = await createProduct(uid, input);
+    setProducts((prev) => [...prev, created].sort((a, b) => a.sku.localeCompare(b.sku)));
+    notify(`Added SKU ${created.sku}.`);
+  };
+
+  const handleUpdateProduct = async (id: string, patch: Partial<ProductInput>) => {
+    await updateProduct(uid, id, patch);
+    setProducts((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  };
+
+  const handleDeleteProduct = async (product: Product) => {
+    await deleteProduct(uid, product.id);
+    setProducts((prev) => prev.filter((p) => p.id !== product.id));
+    notify(`Deleted SKU ${product.sku}.`);
+  };
+
+  const handleCreateMultiSale = async (
+    header: MultiSaleHeaderInput,
+    lines: MultiSaleLineInput[],
+    opts: { linkedCustomer?: Customer; linkedAccount?: Account }
+  ): Promise<Sale[]> => {
+    const productsById = new Map(products.map((p) => [p.id, p]));
+    const res = await createMultiItemSale(uid, header, lines, {
+      productsById,
+      linkedCustomer: opts.linkedCustomer,
+      linkedAccount: opts.linkedAccount,
+    });
+    setSales((prev) => [...res.sales, ...prev]);
+    if (Object.keys(res.stockDeltas).length > 0) {
+      setProducts((prev) =>
+        prev.map((p) =>
+          res.stockDeltas[p.id]
+            ? { ...p, stockQty: Math.max(0, Math.round((p.stockQty - res.stockDeltas[p.id]) * 100) / 100) }
+            : p
+        )
+      );
+    }
+    if (opts.linkedCustomer && res.customerNextBalance !== undefined) {
+      setCustomers((prev) =>
+        prev.map((c) => (c.id === opts.linkedCustomer!.id ? { ...c, balanceDue: res.customerNextBalance! } : c))
+      );
+    }
+    if (opts.linkedAccount && res.accountNextBalance !== undefined) {
+      setAccounts((prev) =>
+        prev.map((a) => (a.id === opts.linkedAccount!.id ? { ...a, balance: res.accountNextBalance! } : a))
+      );
+    }
+    notify(`Saved bill ${header.invoiceNo} (${res.sales.length} item${res.sales.length === 1 ? '' : 's'}).`);
+    return res.sales;
+  };
+
+  const handleUpdateSaleStatus = async (sale: Sale, status: SaleStatus, paymentMethod: PaymentMethod) => {
+    const linked = products.find((p) => p.id === sale.productId);
+    await updateSaleStatus(uid, sale, status, paymentMethod, linked?.stockQty);
+    setSales((prev) => prev.map((s) => (s.id === sale.id ? { ...s, status, paymentMethod } : s)));
+    if (status === 'Voided' && sale.status !== 'Voided' && linked) {
+      setProducts((prev) => prev.map((p) => (p.id === linked.id ? { ...p, stockQty: linked.stockQty + sale.qty } : p)));
+    }
+    notify(`Updated ${sale.invoiceNo} → ${status}.`);
+  };
+
+  const handleDeleteSale = async (sale: Sale) => {
+    await deleteSale(uid, sale.id);
+    setSales((prev) => prev.filter((s) => s.id !== sale.id));
+    notify(`Deleted line from ${sale.invoiceNo}.`);
+  };
+
+  const handleCreateSalesReturn = async (
+    input: SalesReturnInput,
+    opts: { linkedCustomer?: Customer; linkedAccount?: Account }
+  ) => {
+    const productsById = new Map(products.map((p) => [p.id, p]));
+    const res = await createSalesReturn(uid, input, {
+      productsById,
+      linkedCustomer: opts.linkedCustomer,
+      linkedAccount: opts.linkedAccount,
+    });
+    setSalesReturns((prev) => [res.salesReturn, ...prev]);
+    if (Object.keys(res.stockRestored).length > 0) {
+      setProducts((prev) =>
+        prev.map((p) =>
+          res.stockRestored[p.id]
+            ? { ...p, stockQty: Math.round((p.stockQty + res.stockRestored[p.id]) * 100) / 100 }
+            : p
+        )
+      );
+    }
+    if (opts.linkedCustomer && res.customerNextBalance !== undefined) {
+      setCustomers((prev) =>
+        prev.map((c) => (c.id === opts.linkedCustomer!.id ? { ...c, balanceDue: res.customerNextBalance! } : c))
+      );
+    }
+    if (opts.linkedAccount && res.accountNextBalance !== undefined) {
+      setAccounts((prev) =>
+        prev.map((a) => (a.id === opts.linkedAccount!.id ? { ...a, balance: res.accountNextBalance! } : a))
+      );
+    }
+    notify(`Issued credit note ${res.salesReturn.creditNoteNo} & restored stock.`);
+  };
+
+  const handleDeleteSalesReturn = async (ret: SalesReturn) => {
+    await deleteSalesReturn(uid, ret.id);
+    setSalesReturns((prev) => prev.filter((r) => r.id !== ret.id));
+    notify(`Deleted credit note ${ret.creditNoteNo}.`);
+  };
+
+  const handleSavePayment = async (
+    input: PaymentInput,
+    opts?: { partyCurrentBalance?: number; linkedAccount?: Account }
+  ) => {
+    const res = await createPayment(uid, input, opts);
+    setPayments((prev) => [res.payment, ...prev]);
+    if (res.partyNextBalance !== undefined) {
+      if (input.partyType === 'customer') {
+        setCustomers((prev) =>
+          prev.map((c) => (c.id === input.partyId ? { ...c, balanceDue: res.partyNextBalance! } : c))
+        );
+      } else {
+        setSuppliers((prev) =>
+          prev.map((s) => (s.id === input.partyId ? { ...s, balanceOwed: res.partyNextBalance! } : s))
+        );
+      }
+    }
+    if (opts?.linkedAccount && res.accountNextBalance !== undefined) {
+      setAccounts((prev) =>
+        prev.map((a) => (a.id === opts.linkedAccount!.id ? { ...a, balance: res.accountNextBalance! } : a))
+      );
+    }
+    notify(`Recorded ${input.type === 'in' ? 'Payment In' : 'Payment Out'} ${res.payment.refNo}.`);
+  };
+
+  const handleConvertEstimateToSale = async (est: Estimate) => {
+    const gross = est.items.reduce((a, it) => a + Math.max(0, it.qty * it.unitPrice - it.discount), 0);
+    const lines: MultiSaleLineInput[] = est.items.map((it) => {
+      const net = Math.max(0, it.qty * it.unitPrice - it.discount);
+      const share = gross > 0 ? net / gross : 1 / est.items.length;
+      return {
+        productId: it.productId,
+        sku: it.sku,
+        productName: it.productName,
+        qty: it.qty,
+        unitPrice: it.unitPrice,
+        unitCost: it.unitCost,
+        discount: Number((it.discount + est.discount * share).toFixed(2)),
+        taxAmount: Number((est.taxAmount * share).toFixed(2)),
+      };
+    });
+    const linkedCustomer = customers.find((c) => c.name === est.customerName);
+    await handleCreateMultiSale(
+      {
+        invoiceNo: nextInvoiceNo,
+        date: todayIso(),
+        customerName: est.customerName,
+        paymentMethod: 'Credit',
+        status: 'Pending',
+        paidAmount: 0,
+      },
+      lines,
+      { linkedCustomer }
+    );
+    await updateEstimateStatus(uid, est.id, { status: 'Converted' });
+    setEstimates((prev) => prev.map((e) => (e.id === est.id ? { ...e, status: 'Converted' } : e)));
+    setActiveSheet('sales');
+    notify(`Converted ${est.estimateNo} to invoice ${nextInvoiceNo}.`);
+  };
+
+  const handleAddPurchase = async (input: PurchaseInput, currentStock?: number) => {
+    const created = await createPurchase(uid, input, currentStock);
+    setPurchases((prev) => [created, ...prev]);
+    if (created.status === 'Received' && created.productId && currentStock !== undefined) {
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === created.productId
+            ? { ...p, stockQty: Math.round((currentStock + created.qty) * 100) / 100, costPrice: created.unitCost }
+            : p
+        )
+      );
+    }
+    notify(`Saved purchase order ${created.poNo}.`);
+  };
+
+  const handleUpdatePurchaseStatus = async (
+    purchase: Purchase,
+    status: PurchaseStatus,
+    paymentStatus: PaymentStatus
+  ) => {
+    const linked = products.find((p) => p.id === purchase.productId);
+    await updatePurchaseStatus(uid, purchase, status, paymentStatus, linked?.stockQty);
+    setPurchases((prev) => prev.map((p) => (p.id === purchase.id ? { ...p, status, paymentStatus } : p)));
+    if (status === 'Received' && purchase.status !== 'Received' && linked) {
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === linked.id
+            ? { ...p, stockQty: linked.stockQty + purchase.qty, costPrice: purchase.unitCost }
+            : p
+        )
+      );
+      notify(`Received ${purchase.poNo} — added ${purchase.qty} units to stock.`);
+    } else {
+      notify(`Updated ${purchase.poNo}.`);
+    }
+  };
+
+  const handleDeletePurchase = async (purchase: Purchase) => {
+    await deletePurchase(uid, purchase.id);
+    setPurchases((prev) => prev.filter((p) => p.id !== purchase.id));
+    notify(`Deleted ${purchase.poNo}.`);
+  };
+
+  const handleSaveScratchCell = async (
+    cellKey: string,
+    row: number,
+    col: number,
+    raw: string,
+    existsAlready: boolean
+  ) => {
+    await saveScratchCell(uid, cellKey, row, col, raw, existsAlready);
+    setScratchCells((prev) => {
+      const rest = prev.filter((c) => c.id.toUpperCase() !== cellKey.toUpperCase());
+      if (!raw.trim()) return rest;
+      return [...rest, { id: cellKey.toUpperCase(), ownerId: uid, row, col, raw }];
+    });
+  };
+
+  const ledgerCustomer =
+    ledgerModal?.partyType === 'customer'
+      ? customers.find((c) => c.id === ledgerModal.partyId)
+      : undefined;
+  const ledgerSupplier =
+    ledgerModal?.partyType === 'supplier'
+      ? suppliers.find((s) => s.id === ledgerModal.partyId)
+      : undefined;
+
+  return (
+    <WorkbookShell
+      shopName={shopName}
+      userEmail={user.email}
+      activeRole={activeRole}
+      activeSheet={activeSheet}
+      onSelectSheet={setActiveSheet}
+      onOpenImport={() => setShowImport(true)}
+      onExportWorkbook={handleExportWorkbook}
+      onOpenSettings={() => setShowSettings(true)}
+      onQuickSale={() => setShowNewSale(true)}
+      onQuickPaymentIn={() => setPaymentModal({ type: 'in' })}
+      onSignOut={() => signOutUser()}
+      activeCell={activeCell}
+      sheetCounts={sheetCounts}
+    >
+      {loadingData ? (
+        <div className="flex-1 flex items-center justify-center bg-slate-50 text-xs text-slate-500">
+          Syncing retail workbook...
+        </div>
+      ) : activeSheet === 'dashboard' ? (
+        <DashboardView
+          currency={currency}
+          products={products}
+          sales={sales}
+          purchases={purchases}
+          expenses={expenses}
+          customers={customers}
+          suppliers={suppliers}
+          sampleSeeded={profile?.sampleSeeded ?? false}
+          seeding={seeding}
+          onSeedSample={handleSeedSample}
+          onNavigate={setActiveSheet}
+          onOpenNewSale={() => setShowNewSale(true)}
+          onOpenImport={() => setShowImport(true)}
+        />
+      ) : activeSheet === 'daybook' ? (
+        <DaybookSheet
+          shopName={shopName}
+          currency={currency}
+          displayDateMode={prefs.dateMode}
+          sales={sales}
+          purchases={purchases}
+          expenses={expenses}
+          payments={payments}
+          salesReturns={salesReturns}
+          customers={customers}
+          billTemplate={billTemplate}
+        />
+      ) : activeSheet === 'reports' ? (
+        <ReportsView
+          shopName={shopName}
+          currency={currency}
+          products={products}
+          sales={sales}
+          purchases={purchases}
+          expenses={expenses}
+          customers={customers}
+          suppliers={suppliers}
+        />
+      ) : activeSheet === 'pos' ? (
+        <PosView
+          currency={currency}
+          shopName={shopName}
+          defaultTaxRate={profile?.taxRate ?? 13}
+          defaultPriceTier={prefs.defaultPriceTier}
+          preventOutOfStock={prefs.preventOutOfStock}
+          dateMode={prefs.dateMode}
+          products={products}
+          customers={customers}
+          accounts={accounts}
+          billTemplate={billTemplate}
+          nextInvoiceNo={nextInvoiceNo}
+          onCreateMultiSale={handleCreateMultiSale}
+        />
+      ) : activeSheet === 'inventory' ? (
+        <InventorySheet
+          shopName={shopName}
+          currency={currency}
+          products={products}
+          suppliers={suppliers}
+          onAddProduct={handleAddProduct}
+          onUpdateProduct={handleUpdateProduct}
+          onDeleteProduct={handleDeleteProduct}
+          onActiveCellChange={setActiveCell}
+        />
+      ) : activeSheet === 'sales' ? (
+        <SalesSheet
+          currency={currency}
+          shopName={shopName}
+          dateMode={prefs.dateMode}
+          sales={sales}
+          salesReturns={salesReturns}
+          products={products}
+          customers={customers}
+          accounts={accounts}
+          billTemplate={billTemplate}
+          onUpdateSaleStatus={handleUpdateSaleStatus}
+          onDeleteSale={handleDeleteSale}
+          onCreateSalesReturn={handleCreateSalesReturn}
+          onDeleteSalesReturn={handleDeleteSalesReturn}
+          onOpenNewSale={() => setShowNewSale(true)}
+          onActiveCellChange={setActiveCell}
+        />
+      ) : activeSheet === 'estimates' ? (
+        <EstimatesSheet
+          currency={currency}
+          shopName={shopName}
+          defaultTaxRate={profile?.taxRate ?? 13}
+          dateMode={prefs.dateMode}
+          estimates={estimates}
+          products={products}
+          customers={customers}
+          billTemplate={billTemplate}
+          onCreateEstimate={async (input: EstimateInput) => {
+            const c = await createEstimate(uid, input);
+            setEstimates((prev) => [c, ...prev]);
+            notify(`Saved estimate ${c.estimateNo}.`);
+          }}
+          onUpdateStatus={async (id, status) => {
+            await updateEstimateStatus(uid, id, { status });
+            setEstimates((prev) => prev.map((e) => (e.id === id ? { ...e, status } : e)));
+            notify(`Marked estimate ${status}.`);
+          }}
+          onConvertToSale={handleConvertEstimateToSale}
+          onDeleteEstimate={async (id) => {
+            await deleteEstimate(uid, id);
+            setEstimates((prev) => prev.filter((e) => e.id !== id));
+            notify('Deleted estimate.');
+          }}
+        />
+      ) : activeSheet === 'purchases' ? (
+        <PurchasesSheet
+          currency={currency}
+          purchases={purchases}
+          products={products}
+          suppliers={suppliers}
+          onAddPurchase={handleAddPurchase}
+          onUpdatePurchaseStatus={handleUpdatePurchaseStatus}
+          onDeletePurchase={handleDeletePurchase}
+          onActiveCellChange={setActiveCell}
+        />
+      ) : activeSheet === 'expenses' ? (
+        <ExpensesSheet
+          currency={currency}
+          expenses={expenses}
+          onAddExpense={async (input) => {
+            const c = await createExpense(uid, input);
+            setExpenses((prev) => [c, ...prev]);
+            notify(`Logged expense ${c.refNo}.`);
+          }}
+          onUpdateExpense={async (id, patch) => {
+            await updateExpense(uid, id, patch);
+            setExpenses((prev) => prev.map((e) => (e.id === id ? { ...e, ...patch } : e)));
+          }}
+          onDeleteExpense={async (exp) => {
+            await deleteExpense(uid, exp.id);
+            setExpenses((prev) => prev.filter((e) => e.id !== exp.id));
+            notify(`Deleted expense ${exp.refNo}.`);
+          }}
+          onActiveCellChange={setActiveCell}
+        />
+      ) : activeSheet === 'customers' ? (
+        <CustomersSheet
+          currency={currency}
+          customers={customers}
+          onAdd={async (input) => {
+            const c = await createCustomer(uid, input);
+            setCustomers((prev) => [...prev, c].sort((a, b) => a.name.localeCompare(b.name)));
+            notify(`Added customer ${c.name}.`);
+          }}
+          onUpdate={async (id, patch) => {
+            await updateCustomer(uid, id, patch);
+            setCustomers((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+          }}
+          onDelete={async (c) => {
+            await deleteCustomer(uid, c.id);
+            setCustomers((prev) => prev.filter((x) => x.id !== c.id));
+            notify(`Deleted customer ${c.name}.`);
+          }}
+          onOpenLedger={(partyType, partyId) => setLedgerModal({ partyType, partyId })}
+          onActiveCellChange={setActiveCell}
+        />
+      ) : activeSheet === 'suppliers' ? (
+        <SuppliersSheet
+          shopName={shopName}
+          currency={currency}
+          suppliers={suppliers}
+          products={products}
+          onAdd={async (input) => {
+            const s = await createSupplier(uid, input);
+            setSuppliers((prev) => [...prev, s].sort((a, b) => a.name.localeCompare(b.name)));
+            notify(`Added supplier ${s.name}.`);
+          }}
+          onUpdate={async (id, patch) => {
+            await updateSupplier(uid, id, patch);
+            setSuppliers((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+          }}
+          onDelete={async (s) => {
+            await deleteSupplier(uid, s.id);
+            setSuppliers((prev) => prev.filter((x) => x.id !== s.id));
+            notify(`Deleted supplier ${s.name}.`);
+          }}
+          onOpenLedger={(partyType, partyId) => setLedgerModal({ partyType, partyId })}
+          onActiveCellChange={setActiveCell}
+        />
+      ) : activeSheet === 'payments' ? (
+        <PaymentsSheet
+          currency={currency}
+          dateMode={prefs.dateMode}
+          payments={payments}
+          onOpenRecordPayment={(type) => setPaymentModal({ type })}
+          onDeletePayment={async (p) => {
+            await deletePayment(uid, p.id);
+            setPayments((prev) => prev.filter((x) => x.id !== p.id));
+            notify(`Deleted payment ${p.refNo}.`);
+          }}
+        />
+      ) : activeSheet === 'accounts' ? (
+        <AccountsSheet
+          currency={currency}
+          accounts={accounts}
+          onCreateAccount={async (input: AccountInput) => {
+            const acc = await createAccount(uid, input);
+            setAccounts((prev) => [...prev, acc].sort((a, b) => a.name.localeCompare(b.name)));
+            notify(`Added account ${acc.name}.`);
+          }}
+          onDeleteAccount={async (id) => {
+            await deleteAccount(uid, id);
+            setAccounts((prev) => prev.filter((a) => a.id !== id));
+            notify('Deleted account.');
+          }}
+          onTransfer={async (from, to, amt) => {
+            const res = await transferBetweenAccounts(uid, from, to, amt);
+            setAccounts((prev) =>
+              prev.map((a) =>
+                a.id === from.id
+                  ? { ...a, balance: res.fromBalance }
+                  : a.id === to.id
+                  ? { ...a, balance: res.toBalance }
+                  : a
+              )
+            );
+            notify(`Transferred funds to ${to.name}.`);
+          }}
+        />
+      ) : activeSheet === 'bill-designer' ? (
+        <BillDesignerSheet
+          shopName={shopName}
+          currency={currency}
+          dateMode={prefs.dateMode}
+          template={billTemplate}
+          sales={sales}
+          customers={customers}
+          onSaveTemplate={async (next) => {
+            const saved = await saveBillTemplate(uid, next);
+            setBillTemplate(saved);
+            notify('Bill design & QR card saved.');
+          }}
+        />
+      ) : activeSheet === 'staff' ? (
+        <StaffRolesSheet
+          staff={staff}
+          activeRole={activeRole}
+          onChangeActiveRole={handleChangeRole}
+          onCreateStaff={async (input: StaffInput) => {
+            const m = await createStaffMember(uid, input);
+            setStaff((prev) => [...prev, m].sort((a, b) => a.name.localeCompare(b.name)));
+            notify(`Added staff member ${m.name}.`);
+          }}
+          onUpdateStaff={async (id, patch) => {
+            await updateStaffMember(uid, id, patch);
+            setStaff((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+          }}
+          onDeleteStaff={async (id) => {
+            await deleteStaffMember(uid, id);
+            setStaff((prev) => prev.filter((m) => m.id !== id));
+            notify('Removed staff member.');
+          }}
+        />
+      ) : (
+        <FormulaSheet
+          cells={scratchCells}
+          metrics={metrics}
+          onSaveCell={handleSaveScratchCell}
+        />
+      )}
+
+      {showNewSale && (
+        <NewSaleModal
+          currency={currency}
+          defaultTaxRate={profile?.taxRate ?? 13}
+          defaultPriceTier={prefs.defaultPriceTier}
+          preventOutOfStock={prefs.preventOutOfStock}
+          products={products}
+          customers={customers}
+          accounts={accounts}
+          nextInvoiceNo={nextInvoiceNo}
+          onCreateMultiSale={async (h, l, o) => {
+            await handleCreateMultiSale(h, l, o);
+          }}
+          onClose={() => setShowNewSale(false)}
+        />
+      )}
+
+      {paymentModal && (
+        <RecordPaymentModal
+          initialType={paymentModal.type}
+          initialPartyType={paymentModal.partyType}
+          initialPartyId={paymentModal.partyId}
+          initialPartyName={paymentModal.partyName}
+          currency={currency}
+          customers={customers}
+          suppliers={suppliers}
+          accounts={accounts}
+          onSavePayment={handleSavePayment}
+          onClose={() => setPaymentModal(null)}
+        />
+      )}
+
+      {ledgerModal && (ledgerCustomer || ledgerSupplier) && (
+        <PartyLedgerModal
+          partyType={ledgerModal.partyType}
+          customer={ledgerCustomer}
+          supplier={ledgerSupplier}
+          shopName={shopName}
+          currency={currency}
+          dateMode={prefs.dateMode}
+          sales={sales}
+          purchases={purchases}
+          payments={payments}
+          salesReturns={salesReturns}
+          onRecordPayment={(type, partyType, partyId, partyName) =>
+            setPaymentModal({ type, partyType, partyId, partyName })
+          }
+          onClose={() => setLedgerModal(null)}
+        />
+      )}
+
+      {showImport && (
+        <ExcelImportModal
+          onImportProducts={async (rows) => {
+            const added = await batchImportProducts(uid, rows);
+            setProducts((prev) => [...prev, ...added].sort((a, b) => a.sku.localeCompare(b.sku)));
+            setActiveSheet('inventory');
+            notify(`Imported ${added.length} inventory SKUs.`);
+          }}
+          onImportSales={async (rows) => {
+            const added = await batchImportSales(uid, rows);
+            setSales((prev) => [...added, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
+            setActiveSheet('sales');
+            notify(`Imported ${added.length} sales rows.`);
+          }}
+          onImportExpenses={async (rows) => {
+            const added = await batchImportExpenses(uid, rows);
+            setExpenses((prev) => [...added, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
+            setActiveSheet('expenses');
+            notify(`Imported ${added.length} expense rows.`);
+          }}
+          onClose={() => setShowImport(false)}
+        />
+      )}
+
+      {showSettings && profile && (
+        <SettingsModal
+          profile={profile}
+          prefs={prefs}
+          onSave={async (updates, nextPrefs) => {
+            await updateShopSettings(uid, updates);
+            setProfile((prev) => (prev ? { ...prev, ...updates } : prev));
+            setPrefs(nextPrefs);
+            try {
+              localStorage.setItem(PREFS_KEY, JSON.stringify(nextPrefs));
+            } catch {
+              // Ignore storage restrictions
+            }
+            notify('Saved workbook settings.');
+          }}
+          onClose={() => setShowSettings(false)}
+        />
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          className="no-print fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs font-medium px-3.5 py-2 rounded-md shadow-lg"
+        >
+          {toast}
+        </div>
+      )}
+    </WorkbookShell>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <RetailErpApp />
+    </ErrorBoundary>
+  );
+}

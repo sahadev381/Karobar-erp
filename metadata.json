@@ -1,0 +1,6 @@
+{
+  "name": "LedgerSheet — Retail Shop Excel ERP",
+  "description": "An Excel-based ERP for retail shops with live editable inventory, sales, purchase orders, expenses, supplier/customer ledgers, formula bar, and real .xlsx import/export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
