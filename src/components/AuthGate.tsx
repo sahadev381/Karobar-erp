@@ -12,7 +12,21 @@ export function AuthGate() {
     try {
       await signInWithGoogle();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to sign in. Please try again.');
+      const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+      if (code === 'auth/unauthorized-domain') {
+        const prodUrl = 'https://karobarerp.netlify.app';
+        if (window.location.hostname !== 'karobarerp.netlify.app') {
+          setError(
+            `Google sign-in is not enabled on this preview domain. Open the production site at ${prodUrl} and sign in there.`
+          );
+        } else {
+          setError(
+            `Google sign-in is blocked on "${window.location.hostname}". In the Firebase Console, go to Authentication > Settings > Authorized domains and add "${window.location.hostname}", then try again.`
+          );
+        }
+      } else {
+        setError(err instanceof Error ? err.message : 'Unable to sign in. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
