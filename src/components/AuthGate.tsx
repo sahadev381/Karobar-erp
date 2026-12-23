@@ -5,9 +5,11 @@ import { signInWithGoogle } from '../lib/firebase';
 export function AuthGate() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [errorAction, setErrorAction] = useState<{ label: string; url: string } | null>(null);
 
   const handleSignIn = async () => {
     setError('');
+    setErrorAction(null);
     setLoading(true);
     try {
       await signInWithGoogle();
@@ -16,9 +18,8 @@ export function AuthGate() {
       if (code === 'auth/unauthorized-domain') {
         const prodUrl = 'https://karobarerp.netlify.app';
         if (window.location.hostname !== 'karobarerp.netlify.app') {
-          setError(
-            `Google sign-in is not enabled on this preview domain. Open the production site at ${prodUrl} and sign in there.`
-          );
+          setError('Google sign-in is not enabled on this preview domain. Sign in on the production site instead:');
+          setErrorAction({ label: prodUrl, url: prodUrl });
         } else {
           setError(
             `Google sign-in is blocked on "${window.location.hostname}". In the Firebase Console, go to Authentication > Settings > Authorized domains and add "${window.location.hostname}", then try again.`
@@ -80,9 +81,17 @@ export function AuthGate() {
           </div>
 
           {error && (
-            <p className="mt-4 text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-              {error}
-            </p>
+            <div className="mt-4 text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+              <p>{error}</p>
+              {errorAction && (
+                <a
+                  href={errorAction.url}
+                  className="mt-1 inline-block font-semibold underline underline-offset-2 text-[#107c41] hover:text-[#0d6835]"
+                >
+                  {errorAction.label}
+                </a>
+              )}
+            </div>
           )}
 
           <div className="mt-10 pt-8 border-t border-slate-200 grid grid-cols-3 gap-6">
