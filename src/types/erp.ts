@@ -1,4 +1,3 @@
-import { Timestamp } from 'firebase/firestore';
 
 export type CurrencyCode = 'NPR';
 export type PaymentMethod = 'Cash' | 'Card' | 'Bank Transfer' | 'Digital Wallet' | 'Credit';
@@ -137,8 +136,8 @@ export interface ShopProfile {
   currency: CurrencyCode;
   taxRate: number;
   sampleSeeded: boolean;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface Product {
@@ -159,8 +158,8 @@ export interface Product {
   expiryDate?: string;
   stockQty: number;
   reorderLevel: number;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export type ExpiryState = 'none' | 'expired' | 'near' | 'ok';
@@ -207,8 +206,8 @@ export interface Sale {
   grossProfit: number;
   paymentMethod: PaymentMethod;
   status: SaleStatus;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface Purchase {
@@ -225,8 +224,8 @@ export interface Purchase {
   totalCost: number;
   status: PurchaseStatus;
   paymentStatus: PaymentStatus;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface Expense {
@@ -238,8 +237,8 @@ export interface Expense {
   description: string;
   amount: number;
   paymentMethod: ExpensePaymentMethod;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface Customer {
@@ -250,8 +249,8 @@ export interface Customer {
   email: string;
   balanceDue: number;
   notes: string;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface Supplier {
@@ -264,8 +263,8 @@ export interface Supplier {
   leadTimeDays: number;
   balanceOwed: number;
   notes: string;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface ScratchCell {
@@ -274,7 +273,7 @@ export interface ScratchCell {
   row: number;
   col: number;
   raw: string;
-  updatedAt?: Timestamp | null;
+  updatedAt?: string | null;
 }
 
 export interface ErpMetrics {
@@ -336,8 +335,8 @@ export interface Payment {
   paymentMethod: ExpensePaymentMethod;
   accountName: string;
   notes: string;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface EstimateItem {
@@ -363,8 +362,8 @@ export interface Estimate {
   totalAmount: number;
   notes: string;
   status: EstimateStatus;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface Account {
@@ -375,8 +374,8 @@ export interface Account {
   accountNo: string;
   balance: number;
   notes: string;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface StaffMember {
@@ -388,8 +387,8 @@ export interface StaffMember {
   role: StaffRole;
   active: boolean;
   notes: string;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export type RefundMethod = 'Cash' | 'Digital Wallet' | 'Bank Transfer' | 'Adjust Udhaaro';
@@ -425,8 +424,8 @@ export interface SalesReturn {
   refundMethod: RefundMethod;
   accountName: string;
   reason: string;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export function createDefaultBillTemplate(shopName = 'My Retail Shop'): BillTemplate {
