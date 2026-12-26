@@ -17,6 +17,7 @@ import {
 import { EstimateInput } from '../lib/erpService';
 import { formatDisplayDate } from '../lib/nepaliDate';
 import { BillPreview } from './BillPreview';
+import { DualDatePicker } from './DualDatePicker';
 
 interface EstimatesSheetProps {
   currency: CurrencyCode;
@@ -368,12 +369,12 @@ function NewEstimateModal({
               <input value={estimateNo} onChange={(e) => setEstimateNo(e.target.value)} required className="w-full px-2.5 py-2 font-mono border border-slate-200 rounded-md" />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Date</label>
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required className="w-full px-2.5 py-2 font-mono border border-slate-200 rounded-md" />
+              <label className="block font-medium text-slate-700 mb-1">मिति (BS / AD)</label>
+              <DualDatePicker value={date} onChange={setDate} compact />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Valid Until</label>
-              <input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} required className="w-full px-2.5 py-2 font-mono border border-slate-200 rounded-md" />
+              <label className="block font-medium text-slate-700 mb-1">मान्य मिति (Valid Until)</label>
+              <DualDatePicker value={validUntil} onChange={setValidUntil} compact />
             </div>
             <div>
               <label className="block font-medium text-slate-700 mb-1">Customer</label>

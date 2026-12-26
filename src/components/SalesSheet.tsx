@@ -42,6 +42,7 @@ import { formatDisplayDate } from '../lib/nepaliDate';
 import { ActiveCellInfo, GridColumn, SpreadsheetGrid } from './SpreadsheetGrid';
 import { BillPreview } from './BillPreview';
 import { CameraQrScannerModal } from './CameraQrScannerModal';
+import { DualDatePicker } from './DualDatePicker';
 
 interface SalesSheetProps {
   currency: CurrencyCode;
@@ -682,13 +683,11 @@ function SalesReturnModal({
               />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Return Date</label>
-              <input
-                type="date"
-                required
+              <label className="block font-medium text-slate-700 mb-1">फिर्ता मिति (BS / AD)</label>
+              <DualDatePicker
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 font-mono border border-slate-200 rounded-md focus:border-rose-600 outline-none"
+                onChange={setDate}
+                accent="rose"
               />
             </div>
             <div>
@@ -1116,13 +1115,10 @@ export function NewSaleModal({
               />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Date (AD)</label>
-              <input
-                type="date"
-                required
+              <label className="block font-medium text-slate-700 mb-1">बिल मिति (BS / AD)</label>
+              <DualDatePicker
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 font-mono border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
+                onChange={setDate}
               />
             </div>
             <div>

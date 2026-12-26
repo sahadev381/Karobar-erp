@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
-import { Plus, Search, Download, X, QrCode, ImagePlus, Trash2, Upload, AlertTriangle } from 'lucide-react';
+import { Plus, Search, Download, X, QrCode, ImagePlus, Trash2, Upload, AlertTriangle, Lock, Camera } from 'lucide-react';
 import { CurrencyCode, Product, Supplier, formatMoney, getExpiryStatus } from '../types/erp';
 import { ProductInput } from '../lib/erpService';
 import { exportSheetFile } from '../lib/excelIO';
 import { ResizedImageResult, formatBytes, resizeProductImage } from '../lib/imageResize';
 import { ActiveCellInfo, GridColumn, SpreadsheetGrid } from './SpreadsheetGrid';
 import { ProductQrModal } from './ProductQrModal';
+import { CameraQrScannerModal } from './CameraQrScannerModal';
+import { useLanguage } from '../context/LanguageContext';
 
 interface InventorySheetProps {
   shopName?: string;
@@ -26,25 +28,20 @@ export function InventorySheet({
   products,
   suppliers,
   onAddProduct,
-  onUpdateProduct,
-  onDeleteProduct,
   onActiveCellChange,
 }: InventorySheetProps) {
+  const { t } = useLanguage();
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [stockFilter, setStockFilter] = useState<StockFilter>('all');
   const [showAdd, setShowAdd] = useState(false);
   const [qrModalIds, setQrModalIds] = useState<string[] | null>(null);
-  const [photoProduct, setPhotoProduct] = useState<Product | null>(null);
-  const [photoDraft, setPhotoDraft] = useState<ResizedImageResult | null>(null);
-  const [photoDraftRemoved, setPhotoDraftRemoved] = useState(false);
-  const [photoError, setPhotoError] = useState<string | null>(null);
-  const [photoSaving, setPhotoSaving] = useState(false);
-
+  const [showLookupScanner, setShowLookupScanner] = useState(false);
+  const [showBarcodeCapture, setShowBarcodeCapture] = useState(false);
+  const [scannedProductId, setScannedProductId] = useState<string | null>(null);
   const [addPhoto, setAddPhoto] = useState<ResizedImageResult | null>(null);
   const [addPhotoError, setAddPhotoError] = useState<string | null>(null);
   const addFileRef = useRef<HTMLInputElement>(null);
-  const editFileRef = useRef<HTMLInputElement>(null);
 
   const [form, setForm] = useState<ProductInput>({
     sku: '',
@@ -69,6 +66,16 @@ export function InventorySheet({
     () => Array.from(new Set(products.map((p) => p.category))).sort(),
     [products]
   );
+
+  const stockStats = useMemo(() => {
+    let low = 0;
+    let out = 0;
+    for (const p of products) {
+      if (p.stockQty <= 0) out += 1;
+      else if (p.stockQty <= p.reorderLevel) low += 1;
+    }
+    return { low, out };
+  }, [products]);
 
   const expiryStats = useMemo(() => {
     let expired = 0;
@@ -102,13 +109,6 @@ export function InventorySheet({
     });
   }, [products, search, categoryFilter, stockFilter]);
 
-  const openPhotoModal = (product: Product) => {
-    setPhotoProduct(product);
-    setPhotoDraft(null);
-    setPhotoDraftRemoved(false);
-    setPhotoError(null);
-  };
-
   const handlePickAddPhoto = async (file: File | undefined) => {
     if (!file) return;
     setAddPhotoError(null);
@@ -117,34 +117,7 @@ export function InventorySheet({
       setAddPhoto(resized);
       setForm((prev) => ({ ...prev, imageDataUrl: resized.dataUrl }));
     } catch (err) {
-      setAddPhotoError(err instanceof Error ? err.message : 'Failed to resize image.');
-    }
-  };
-
-  const handlePickEditPhoto = async (file: File | undefined) => {
-    if (!file) return;
-    setPhotoError(null);
-    try {
-      const resized = await resizeProductImage(file);
-      setPhotoDraft(resized);
-      setPhotoDraftRemoved(false);
-    } catch (err) {
-      setPhotoError(err instanceof Error ? err.message : 'Failed to resize image.');
-    }
-  };
-
-  const saveEditPhoto = async () => {
-    if (!photoProduct) return;
-    setPhotoSaving(true);
-    try {
-      if (photoDraft) {
-        await onUpdateProduct(photoProduct.id, { imageDataUrl: photoDraft.dataUrl });
-      } else if (photoDraftRemoved) {
-        await onUpdateProduct(photoProduct.id, { imageDataUrl: '' });
-      }
-      setPhotoProduct(null);
-    } finally {
-      setPhotoSaving(false);
+      setAddPhotoError(err instanceof Error ? err.message : 'फोटो रिसाइज गर्न सकिएन।');
     }
   };
 
@@ -152,26 +125,18 @@ export function InventorySheet({
     () => [
       {
         key: 'imageDataUrl',
-        header: 'Photo',
+        header: t('फोटो', 'Photo'),
         width: '56px',
         align: 'center',
-        getValue: (r) => (r.imageDataUrl ? 'Has photo' : ''),
+        getValue: (r) => (r.imageDataUrl ? t('छ', 'Yes') : ''),
         format: (_v, row) => (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              openPhotoModal(row);
-            }}
-            title={row.imageDataUrl ? 'Change or remove product photo' : 'Upload auto-resized product photo'}
-            className="mx-auto w-7 h-7 rounded border border-slate-200 bg-slate-50 hover:border-[#107c41] overflow-hidden flex items-center justify-center transition-colors"
-          >
+          <div className="mx-auto w-7 h-7 rounded border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center">
             {row.imageDataUrl ? (
               <img src={row.imageDataUrl} alt={row.name} className="w-full h-full object-cover" />
             ) : (
-              <ImagePlus className="w-3.5 h-3.5 text-slate-400" />
+              <ImagePlus className="w-3.5 h-3.5 text-slate-300" />
             )}
-          </button>
+          </div>
         ),
       },
       {
@@ -183,33 +148,33 @@ export function InventorySheet({
       },
       {
         key: 'name',
-        header: 'Product Name',
+        header: t('सामानको नाम', 'Product Name'),
         editable: false,
         getValue: (r) => r.name,
-        summary: (rows) => `${rows.length} SKUs`,
+        summary: (rows) => `${rows.length} ${t('सामान', 'items')}`,
       },
       {
         key: 'category',
-        header: 'Category',
+        header: t('श्रेणी', 'Category'),
         editable: false,
         getValue: (r) => r.category,
       },
       {
         key: 'supplierName',
-        header: 'Supplier',
+        header: t('आपूर्तिकर्ता', 'Supplier'),
         editable: false,
         getValue: (r) => r.supplierName,
       },
       {
         key: 'unit',
-        header: 'Unit',
+        header: t('एकाइ', 'Unit'),
         editable: false,
         align: 'center',
         getValue: (r) => r.unit,
       },
       {
         key: 'costPrice',
-        header: 'Cost Price',
+        header: t('खरिद दर', 'Cost Price'),
         mono: true,
         align: 'right',
         editable: false,
@@ -219,7 +184,7 @@ export function InventorySheet({
       },
       {
         key: 'sellPrice',
-        header: 'Retail Price',
+        header: t('खुद्रा दर', 'Retail Price'),
         mono: true,
         align: 'right',
         editable: false,
@@ -249,21 +214,21 @@ export function InventorySheet({
       },
       {
         key: 'barcode',
-        header: 'Barcode',
+        header: t('बारकोड', 'Barcode'),
         mono: true,
         editable: false,
         getValue: (r) => r.barcode ?? '',
       },
       {
         key: 'batchNo',
-        header: 'Batch #',
+        header: t('ब्याच #', 'Batch #'),
         mono: true,
         editable: false,
         getValue: (r) => r.batchNo ?? '',
       },
       {
         key: 'expiryDate',
-        header: 'Expiry Date',
+        header: t('म्याद मिति', 'Expiry Date'),
         mono: true,
         editable: false,
         type: 'date',
@@ -283,7 +248,7 @@ export function InventorySheet({
       },
       {
         key: 'stockQty',
-        header: 'Stock Qty',
+        header: t('स्टक परिमाण', 'Stock Qty'),
         mono: true,
         align: 'right',
         editable: false,
@@ -291,15 +256,34 @@ export function InventorySheet({
         getValue: (r) => r.stockQty,
         format: (v, row) => {
           const n = Number(v);
-          const cls =
-            n <= 0 ? 'text-red-700 font-semibold' : n <= row.reorderLevel ? 'text-amber-700 font-semibold' : 'text-slate-900';
-          return <span className={cls}>{n}</span>;
+          const isOut = n <= 0;
+          const isLow = !isOut && n <= row.reorderLevel;
+          return (
+            <span
+              className={`inline-flex items-center justify-end gap-1.5 ${
+                isOut
+                  ? 'text-red-700 font-semibold'
+                  : isLow
+                  ? 'text-amber-700 font-semibold'
+                  : 'text-slate-900'
+              }`}
+            >
+              {(isOut || isLow) && (
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 motion-safe:animate-pulse ${
+                    isOut ? 'bg-red-500' : 'bg-amber-500'
+                  }`}
+                />
+              )}
+              {n}
+            </span>
+          );
         },
         summary: (rows) => rows.reduce((a, r) => a + r.stockQty, 0).toLocaleString(),
       },
       {
         key: 'reorderLevel',
-        header: 'Reorder Lvl',
+        header: t('न्यूनतम स्तर', 'Reorder'),
         mono: true,
         align: 'right',
         editable: false,
@@ -308,7 +292,7 @@ export function InventorySheet({
       },
       {
         key: 'margin',
-        header: 'Margin %',
+        header: t('मार्जिन %', 'Margin %'),
         mono: true,
         align: 'right',
         getValue: (r) => (r.sellPrice > 0 ? Number((((r.sellPrice - r.costPrice) / r.sellPrice) * 100).toFixed(1)) : 0),
@@ -322,7 +306,7 @@ export function InventorySheet({
       },
       {
         key: 'stockValue',
-        header: 'Stock Value',
+        header: t('स्टक मूल्य', 'Stock Value'),
         mono: true,
         align: 'right',
         getValue: (r) => Number((r.costPrice * r.stockQty).toFixed(2)),
@@ -332,18 +316,43 @@ export function InventorySheet({
       },
       {
         key: 'status',
-        header: 'Status',
+        header: t('अवस्था', 'Status'),
         align: 'center',
-        getValue: (r) => (r.stockQty <= 0 ? 'Out of Stock' : r.stockQty <= r.reorderLevel ? 'Low Stock' : 'In Stock'),
-        format: (v) => {
-          const s = String(v);
-          const cls =
-            s === 'Out of Stock' ? 'text-red-700 font-medium' : s === 'Low Stock' ? 'text-amber-700 font-medium' : 'text-emerald-700 font-medium';
-          return <span className={`text-xs ${cls}`}>{s}</span>;
+        getValue: (r) =>
+          r.stockQty <= 0
+            ? t('सकिएको', 'Out')
+            : r.stockQty <= r.reorderLevel
+            ? t('कम स्टक', 'Low Stock')
+            : t('उपलब्ध', 'In Stock'),
+        format: (_v, row) => {
+          const isOut = row.stockQty <= 0;
+          const isLow = !isOut && row.stockQty <= row.reorderLevel;
+          const label = isOut
+            ? t('सकिएको', 'Out')
+            : isLow
+            ? t('कम स्टक', 'Low Stock')
+            : t('उपलब्ध', 'In Stock');
+          const cls = isOut
+            ? 'text-red-700 bg-red-50 border-red-200'
+            : isLow
+            ? 'text-amber-700 bg-amber-50 border-amber-200'
+            : 'text-emerald-700 bg-emerald-50 border-emerald-200';
+          return (
+            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-medium whitespace-nowrap ${cls}`}>
+              {(isOut || isLow) && (
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 motion-safe:animate-pulse ${
+                    isOut ? 'bg-red-500' : 'bg-amber-500'
+                  }`}
+                />
+              )}
+              {label}
+            </span>
+          );
         },
       },
     ],
-    [currency]
+    [currency, t]
   );
 
   const handleExport = (format: 'xlsx' | 'csv') => {
@@ -415,7 +424,7 @@ export function InventorySheet({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter SKU, product, supplier..."
+              placeholder={t('SKU, सामान, आपूर्तिकर्ता खोज्नुहोस्...', 'Search SKU, name, supplier...')}
               className="pl-8 pr-3 py-1.5 w-56 text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
             />
           </div>
@@ -424,29 +433,29 @@ export function InventorySheet({
             onChange={(e) => setCategoryFilter(e.target.value)}
             className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md outline-none focus:border-[#107c41]"
           >
-            <option value="all">All Categories</option>
+            <option value="all">{t('सबै श्रेणी', 'All Categories')}</option>
             {categories.map((c) => (
               <option key={c} value={c}>
                 {c}
               </option>
             ))}
           </select>
-          <div className="inline-flex items-center p-0.5 bg-slate-200/70 rounded-md text-xs">
+          <div className="inline-flex items-center p-0.5 bg-slate-200/70 rounded-md text-xs overflow-x-auto max-w-full">
             {(
               [
-                ['all', 'All'],
-                ['in_stock', 'In Stock'],
-                ['low_stock', 'Low'],
-                ['out', 'Out'],
-                ['expiring', `Soon Exp${expiryStats.near > 0 ? ` (${expiryStats.near})` : ''}`],
-                ['expired', `Expired${expiryStats.expired > 0 ? ` (${expiryStats.expired})` : ''}`],
+                { val: 'all', label: t('सबै', 'All'), count: 0, dot: '' },
+                { val: 'in_stock', label: t('उपलब्ध', 'In Stock'), count: 0, dot: '' },
+                { val: 'low_stock', label: t('कम', 'Low'), count: stockStats.low, dot: 'bg-amber-500' },
+                { val: 'out', label: t('सकिएको', 'Out'), count: stockStats.out, dot: 'bg-red-500' },
+                { val: 'expiring', label: t('म्याद नजिक', 'Expiring'), count: expiryStats.near, dot: '' },
+                { val: 'expired', label: t('म्याद सकिएको', 'Expired'), count: expiryStats.expired, dot: '' },
               ] as const
-            ).map(([val, label]) => (
+            ).map(({ val, label, count, dot }) => (
               <button
                 key={val}
                 type="button"
                 onClick={() => setStockFilter(val)}
-                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
                   stockFilter === val
                     ? val === 'expired'
                       ? 'bg-red-600 text-white shadow-sm'
@@ -456,10 +465,30 @@ export function InventorySheet({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                {label}
+                {dot && count > 0 && (
+                  <span className={`w-1.5 h-1.5 rounded-full motion-safe:animate-pulse shrink-0 ${dot}`} />
+                )}
+                <span>{label}</span>
+                {count > 0 && (
+                  <span
+                    className={`px-1 py-0 rounded-full text-[10px] font-mono font-bold tabular-nums leading-tight ${
+                      stockFilter === val && (val === 'expired' || val === 'expiring')
+                        ? 'bg-white/25 text-white'
+                        : val === 'out' || val === 'expired'
+                        ? 'bg-red-100 text-red-700'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
               </button>
             ))}
           </div>
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+            <Lock className="w-3 h-3" />
+            {t('हेर्ने मात्र', 'Read-only')}
+          </span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -481,12 +510,24 @@ export function InventorySheet({
           </button>
           <button
             type="button"
+            onClick={() => {
+              setScannedProductId(null);
+              setShowLookupScanner(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[#0d6835] bg-[#e8f4ed] hover:bg-[#d7ebdf] border border-[#cde6d7] rounded-md transition-colors whitespace-nowrap"
+            title={t('वेबक्यामबाट लगातार QR / बारकोड खोज', 'Continuous webcam QR / barcode lookup')}
+          >
+            <Camera className="w-3.5 h-3.5" />
+            {t('लाइभ स्क्यान', 'Live Scan')}
+          </button>
+          <button
+            type="button"
             disabled={filtered.length === 0}
             onClick={() => setQrModalIds(filtered.map((p) => p.id))}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:border-[#107c41] hover:text-[#107c41] disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
           >
             <QrCode className="w-3.5 h-3.5" />
-            QR Labels
+            {t('बारकोड / QR स्टिकर', 'Barcode & QR')}
           </button>
           <button
             type="button"
@@ -494,7 +535,7 @@ export function InventorySheet({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md transition-colors whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
-            Add Product
+            {t('सामान थप्नुहोस्', 'Add Product')}
           </button>
         </div>
       </div>
@@ -505,11 +546,15 @@ export function InventorySheet({
             <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
             <span>
               {expiryStats.expired > 0 && (
-                <strong className="text-red-700">{expiryStats.expired} expired</strong>
+                <strong className="text-red-700">
+                  {expiryStats.expired} {t('म्याद सकिएको', 'expired')}
+                </strong>
               )}
               {expiryStats.expired > 0 && expiryStats.near > 0 && ' · '}
               {expiryStats.near > 0 && (
-                <strong>{expiryStats.near} expiring within 30 days</strong>
+                <strong>
+                  {expiryStats.near} {t('वटा ३० दिनभित्र सकिँदै', 'expiring within 30 days')}
+                </strong>
               )}
             </span>
           </div>
@@ -520,7 +565,7 @@ export function InventorySheet({
                 onClick={() => setStockFilter('expired')}
                 className="text-red-700 font-semibold hover:underline"
               >
-                Show Expired
+                {t('म्याद सकिएको देखाउनुहोस्', 'Show Expired')}
               </button>
             )}
             {expiryStats.near > 0 && (
@@ -529,7 +574,7 @@ export function InventorySheet({
                 onClick={() => setStockFilter('expiring')}
                 className="text-amber-800 font-semibold hover:underline"
               >
-                Show Near Expiry
+                {t('नजिकको म्याद देखाउनुहोस्', 'Show Near Expiry')}
               </button>
             )}
           </div>
@@ -540,30 +585,30 @@ export function InventorySheet({
         <SpreadsheetGrid
           rows={filtered}
           columns={columns}
-          onDeleteRow={(row) => {
-            onDeleteProduct(row);
-          }}
           rowActions={(row) => (
             <button
               type="button"
               onClick={() => setQrModalIds([row.id])}
-              title="Print QR stock sticker"
-              aria-label={`Print QR sticker for ${row.name}`}
+              title={t('बारकोड / QR लेबल प्रिन्ट गर्नुहोस्', 'Print Barcode / QR label')}
+              aria-label={`${row.name} barcode & QR`}
               className="p-1.5 text-slate-500 hover:text-[#107c41] hover:bg-[#e6f4ec] rounded transition-colors"
             >
               <QrCode className="w-3.5 h-3.5" />
             </button>
           )}
           onActiveCellChange={onActiveCellChange}
-          emptyTitle="No inventory SKUs match"
-          emptyDescription="Add your first retail product or import a spreadsheet to start tracking stock quantities, costs, and margins."
+          emptyTitle={t('कुनै सामान भेटिएन', 'No products found')}
+          emptyDescription={t(
+            'स्टक, लागत र नाफा हेर्न पहिलो सामान थप्नुहोस् वा Excel फाइल आयात गर्नुहोस्।',
+            'Add your first SKU or import an Excel sheet to track stock, cost, and margins.'
+          )}
           emptyAction={
             <button
               type="button"
               onClick={() => setShowAdd(true)}
               className="px-4 py-2 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
             >
-              Add First Product
+              {t('पहिलो सामान थप्नुहोस्', 'Add first product')}
             </button>
           }
         />
@@ -746,14 +791,25 @@ export function InventorySheet({
               </div>
               <div className="col-span-2">
                 <label className="block font-medium text-slate-700 mb-1">Barcode (optional)</label>
-                <input
-                  type="text"
-                  maxLength={60}
-                  placeholder="Scan or type barcode number"
-                  value={form.barcode ?? ''}
-                  onChange={(e) => setForm({ ...form, barcode: e.target.value })}
-                  className="w-full px-3 py-2 font-mono border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    maxLength={60}
+                    placeholder="Scan or type barcode number"
+                    value={form.barcode ?? ''}
+                    onChange={(e) => setForm({ ...form, barcode: e.target.value })}
+                    className="flex-1 px-3 py-2 font-mono border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowBarcodeCapture(true)}
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0d6835] bg-[#e8f4ed] hover:bg-[#d7ebdf] border border-[#cde6d7] rounded-md shrink-0"
+                    title="क्यामेराबाट बारकोड तान्नुहोस्"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    स्क्यान
+                  </button>
+                </div>
               </div>
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Batch # (optional)</label>
@@ -819,100 +875,6 @@ export function InventorySheet({
           </div>
         </div>
       )}
-      {photoProduct && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md shadow-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-              <div className="min-w-0">
-                <h2 className="text-sm font-semibold text-slate-900 truncate">{photoProduct.name}</h2>
-                <p className="text-[11px] font-mono text-slate-500">{photoProduct.sku}</p>
-              </div>
-              <button type="button" onClick={() => setPhotoProduct(null)} className="p-1 text-slate-400 hover:text-slate-700">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4 text-xs">
-              <div className="flex flex-col items-center gap-3 p-4 bg-slate-50 border border-dashed border-slate-300 rounded-lg">
-                <div className="w-28 h-28 rounded-lg bg-white border border-slate-200 overflow-hidden flex items-center justify-center shadow-sm">
-                  {photoDraft ? (
-                    <img src={photoDraft.dataUrl} alt="Preview" className="w-full h-full object-cover" />
-                  ) : !photoDraftRemoved && photoProduct.imageDataUrl ? (
-                    <img src={photoProduct.imageDataUrl} alt={photoProduct.name} className="w-full h-full object-cover" />
-                  ) : (
-                    <ImagePlus className="w-8 h-8 text-slate-300" />
-                  )}
-                </div>
-
-                {photoDraft ? (
-                  <div className="text-[11px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded">
-                    Auto-resized: {formatBytes(photoDraft.originalBytes)} → {formatBytes(photoDraft.compressedBytes)} ({photoDraft.width}×{photoDraft.height})
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-slate-500 text-center">
-                    Upload JPG, PNG, or WebP — automatically shrunk to &le;220px minimum size for fast loading.
-                  </p>
-                )}
-
-                {photoError && (
-                  <p className="text-[11px] text-red-600 text-center">{photoError}</p>
-                )}
-
-                <input
-                  ref={editFileRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    handlePickEditPhoto(e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                />
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => editFileRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-white border border-slate-300 hover:border-[#107c41] hover:text-[#107c41] rounded-md"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    Choose Photo
-                  </button>
-                  {(photoDraft || (!photoDraftRemoved && photoProduct.imageDataUrl)) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPhotoDraft(null);
-                        setPhotoDraftRemoved(true);
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 rounded-md"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Remove
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPhotoProduct(null)}
-                  className="px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-md"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={photoSaving || (!photoDraft && !photoDraftRemoved)}
-                  onClick={saveEditPhoto}
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-50 rounded-md"
-                >
-                  {photoSaving ? 'Saving...' : 'Save Photo'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {qrModalIds !== null && (
         <ProductQrModal
@@ -921,6 +883,138 @@ export function InventorySheet({
           products={products}
           initialSelectedIds={qrModalIds}
           onClose={() => setQrModalIds(null)}
+        />
+      )}
+
+      {showLookupScanner && (() => {
+        const lookedUp = scannedProductId
+          ? products.find((p) => p.id === scannedProductId)
+          : undefined;
+        return (
+          <CameraQrScannerModal
+            title={t('स्टक QR / बारकोड खोज (हेर्ने मात्र)', 'Inventory QR / Barcode Lookup (Read-only)')}
+            subtitle={t(
+              'सामानको विवरण र स्टक तुरुन्त हेर्न लगातार स्क्यान गर्नुहोस्।',
+              'Scan continuously to inspect item price and live stock.'
+            )}
+            continuous
+            resolvePreview={(rawCode) => {
+              const q = rawCode.trim().toLowerCase();
+              const match = products.find(
+                (p) => (p.barcode && p.barcode.toLowerCase() === q) || p.sku.toLowerCase() === q
+              );
+              if (!match) {
+                return { found: false, label: t('स्टकमा भेटिएन', 'Not found in inventory'), meta: rawCode };
+              }
+              return {
+                found: true,
+                label: match.name,
+                meta: `${t('स्टक', 'Stock')} ${match.stockQty} ${match.unit} · ${formatMoney(match.sellPrice, currency)}`,
+              };
+            }}
+            footerExtra={
+              lookedUp ? (
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-10 h-10 rounded border border-slate-200 bg-white overflow-hidden shrink-0 flex items-center justify-center">
+                        {lookedUp.imageDataUrl ? (
+                          <img src={lookedUp.imageDataUrl} alt={lookedUp.name} className="w-full h-full object-cover" />
+                        ) : (
+                          <ImagePlus className="w-4 h-4 text-slate-300" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 truncate">{lookedUp.name}</div>
+                        <div className="font-mono text-[10.5px] text-slate-500">
+                          {lookedUp.sku}
+                          {lookedUp.barcode ? ` · ${lookedUp.barcode}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1.5 font-mono tabular-nums font-bold shrink-0 ${
+                        lookedUp.stockQty <= 0
+                          ? 'text-red-700'
+                          : lookedUp.stockQty <= lookedUp.reorderLevel
+                          ? 'text-amber-700'
+                          : 'text-[#107c41]'
+                      }`}
+                    >
+                      {lookedUp.stockQty <= lookedUp.reorderLevel && (
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full motion-safe:animate-pulse ${
+                            lookedUp.stockQty <= 0 ? 'bg-red-500' : 'bg-amber-500'
+                          }`}
+                        />
+                      )}
+                      {lookedUp.stockQty} {lookedUp.unit}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 font-mono tabular-nums text-[11px]">
+                    <div>
+                      <span className="font-sans text-slate-400 block text-[10px]">{t('खरिद दर', 'Cost')}</span>
+                      <span className="font-semibold text-slate-700">{formatMoney(lookedUp.costPrice, currency)}</span>
+                    </div>
+                    <div>
+                      <span className="font-sans text-slate-400 block text-[10px]">{t('खुद्रा दर', 'Retail')}</span>
+                      <span className="font-bold text-[#107c41]">{formatMoney(lookedUp.sellPrice, currency)}</span>
+                    </div>
+                    <div>
+                      <span className="font-sans text-slate-400 block text-[10px]">{t('आपूर्तिकर्ता', 'Supplier')}</span>
+                      <span className="font-sans text-slate-700 truncate block">{lookedUp.supplierName || '—'}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearch(lookedUp.sku);
+                        setShowLookupScanner(false);
+                      }}
+                      className="px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded"
+                    >
+                      {t('तालिकामा फिल्टर', 'Filter in grid')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowLookupScanner(false);
+                        setQrModalIds([lookedUp.id]);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded"
+                    >
+                      <QrCode className="w-3 h-3" />
+                      {t('बारकोड / QR स्टिकर', 'Barcode & QR')}
+                    </button>
+                  </div>
+                </div>
+              ) : undefined
+            }
+            onScan={(rawCode) => {
+              const q = rawCode.trim().toLowerCase();
+              const match = products.find(
+                (p) => (p.barcode && p.barcode.toLowerCase() === q) || p.sku.toLowerCase() === q
+              );
+              if (match) {
+                setScannedProductId(match.id);
+              }
+            }}
+            onClose={() => setShowLookupScanner(false)}
+          />
+        );
+      })()}
+
+      {showBarcodeCapture && (
+        <CameraQrScannerModal
+          title={t('नयाँ सामानको बारकोड स्क्यान', 'Scan Barcode for New Item')}
+          subtitle={t('QR / बारकोड देखाउनुहोस् — स्वतः भरिन्छ।', 'Show a QR or barcode to autofill the field.')}
+          continuous={false}
+          onScan={(rawCode) => {
+            setForm((prev) => ({ ...prev, barcode: rawCode.trim() }));
+            setShowBarcodeCapture(false);
+          }}
+          onClose={() => setShowBarcodeCapture(false)}
         />
       )}
     </div>

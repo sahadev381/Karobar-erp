@@ -747,6 +747,65 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "orderNo", "dateAd", "dateBs", "status", "customerName", "customerPhone", "deliveryArea", "addressLandmark", "notes", "paymentMethod", "paymentRef", "items", "subtotal", "deliveryFee", "total", "linkedSaleId", "createdAt", "updatedAt"]
+    },
+    "SaasTenant": {
+      "title": "SaaS Tenant Subscription",
+      "description": "Per-shop SaaS subscription plan, expiry, feature flags, and usage snapshot. Owners may self-create Trial only and sync telemetry; only Super Admin manages plans/status/features.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "ownerEmail": { "type": "string", "maxLength": 120 },
+        "ownerPhone": { "type": "string", "maxLength": 30 },
+        "storefrontSlug": { "type": "string", "maxLength": 48 },
+        "plan": { "type": "string", "enum": ["Trial", "Starter", "Pro", "Enterprise"] },
+        "status": { "type": "string", "enum": ["Active", "Trial", "Suspended", "Expired"] },
+        "monthlyFee": { "type": "number" },
+        "expiresAt": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "featureStorefront": { "type": "boolean" },
+        "featureWhatsapp": { "type": "boolean" },
+        "featureOfflinePos": { "type": "boolean" },
+        "featureBarcodePrint": { "type": "boolean" },
+        "skuCount": { "type": "number" },
+        "invoiceCount": { "type": "number" },
+        "lastActiveAt": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopName", "ownerEmail", "ownerPhone", "storefrontSlug", "plan", "status", "monthlyFee", "expiresAt", "featureStorefront", "featureWhatsapp", "featureOfflinePos", "featureBarcodePrint", "skuCount", "invoiceCount", "lastActiveAt", "notes", "createdAt", "updatedAt"]
+    },
+    "SaasPayment": {
+      "title": "SaaS Subscription Payment",
+      "description": "Super Admin only ledger of tenant subscription renewals and payments.",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "refNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "plan": { "type": "string", "enum": ["Trial", "Starter", "Pro", "Enterprise"] },
+        "months": { "type": "number" },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["eSewa", "Khalti", "Fonepay QR", "Bank Transfer", "Cash"] },
+        "status": { "type": "string", "enum": ["Paid", "Pending", "Refunded"] },
+        "notes": { "type": "string", "maxLength": 240 },
+        "recordedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "shopName", "refNo", "date", "plan", "months", "amount", "paymentMethod", "status", "notes", "recordedBy", "createdAt", "updatedAt"]
+    },
+    "SaasAdminEntry": {
+      "title": "Super Admin Allowlist Entry",
+      "description": "Verified UID grant for accessing the SaaS Super Admin panel.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "addedBy", "createdAt"]
     }
   },
   "firestore": {
@@ -817,6 +876,18 @@
     "/storefronts/{slug}/orders/{orderId}": {
       "schema": { "$ref": "#/entities/OnlineOrder" },
       "description": "Incoming customer web shop orders (public create only, strict owner-only read/manage)."
+    },
+    "/saasTenants/{tenantId}": {
+      "schema": { "$ref": "#/entities/SaasTenant" },
+      "description": "Multi-tenant SaaS subscription directory, feature gates, and usage metrics."
+    },
+    "/saasPayments/{paymentId}": {
+      "schema": { "$ref": "#/entities/SaasPayment" },
+      "description": "Super Admin only SaaS subscription billing and renewal ledger."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/SaasAdminEntry" },
+      "description": "Super Admin UID allowlist managed exclusively by existing Super Admins."
     }
   }
 }

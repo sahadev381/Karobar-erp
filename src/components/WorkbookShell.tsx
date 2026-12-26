@@ -32,78 +32,93 @@ import { formatBsLong, getNepaliFiscalYear } from '../lib/nepaliDate';
 import { ActiveCellInfo } from './SpreadsheetGrid';
 import { PWAInstallButton } from './PWAInstallButton';
 import { OfflineIndicator } from './OfflineIndicator';
+import { useLanguage } from '../context/LanguageContext';
 
 interface NavItem {
   id: SheetId;
-  label: string;
+  ne: string;
+  en: string;
   icon: typeof LayoutDashboard;
 }
 
-const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
+const NAV_GROUPS: { titleNe: string; titleEn: string; items: NavItem[] }[] = [
   {
-    title: 'Overview',
+    titleNe: 'अवलोकन',
+    titleEn: 'Overview',
     items: [
-      { id: 'dashboard', label: 'Summary', icon: LayoutDashboard },
-      { id: 'daybook', label: 'Daybook', icon: BookOpen },
-      { id: 'reports', label: 'Reports', icon: BarChart3 },
+      { id: 'dashboard', ne: 'सारांश', en: 'Dashboard', icon: LayoutDashboard },
+      { id: 'daybook', ne: 'डेबुक', en: 'Daybook', icon: BookOpen },
+      { id: 'reports', ne: 'रिपोर्ट', en: 'Reports', icon: BarChart3 },
     ],
   },
   {
-    title: 'Sales & Billing',
+    titleNe: 'बिक्री र बिलिङ',
+    titleEn: 'Sales & Billing',
     items: [
-      { id: 'pos', label: 'Quick POS', icon: ScanBarcode },
-      { id: 'sales', label: 'Sales Invoices', icon: ReceiptText },
-      { id: 'estimates', label: 'Estimates', icon: FileText },
-      { id: 'bill-designer', label: 'Bill Designer', icon: FilePenLine },
+      { id: 'pos', ne: 'छिटो POS', en: 'Quick POS', icon: ScanBarcode },
+      { id: 'sales', ne: 'बिक्री बिल', en: 'Sales Invoices', icon: ReceiptText },
+      { id: 'estimates', ne: 'कोटेशन / अनुमान', en: 'Estimates', icon: FileText },
+      { id: 'bill-designer', ne: 'बिल डिजाइनर', en: 'Bill Designer', icon: FilePenLine },
     ],
   },
   {
-    title: 'Online Shop',
+    titleNe: 'अनलाइन पसल',
+    titleEn: 'Online Store',
     items: [
-      { id: 'storefront', label: 'Web Storefront', icon: Store },
-      { id: 'online-orders', label: 'Online Orders', icon: ShoppingBag },
+      { id: 'storefront', ne: 'वेब स्टोरफ्रन्ट', en: 'Storefront', icon: Store },
+      { id: 'online-orders', ne: 'अनलाइन अर्डर', en: 'Online Orders', icon: ShoppingBag },
     ],
   },
   {
-    title: 'Stock & Parties',
+    titleNe: 'स्टक र पार्टी',
+    titleEn: 'Stock & Parties',
     items: [
-      { id: 'inventory', label: 'Inventory', icon: Package },
-      { id: 'purchases', label: 'Purchases', icon: Truck },
-      { id: 'customers', label: 'Customers', icon: Users },
-      { id: 'suppliers', label: 'Suppliers', icon: Building2 },
+      { id: 'inventory', ne: 'स्टक (सामान)', en: 'Inventory', icon: Package },
+      { id: 'purchases', ne: 'खरिद', en: 'Purchases', icon: Truck },
+      { id: 'customers', ne: 'ग्राहकहरू', en: 'Customers', icon: Users },
+      { id: 'suppliers', ne: 'आपूर्तिकर्ताहरू', en: 'Suppliers', icon: Building2 },
     ],
   },
   {
-    title: 'Money & Tools',
+    titleNe: 'रकम र उपकरण',
+    titleEn: 'Money & Tools',
     items: [
-      { id: 'payments', label: 'Payments', icon: ArrowDownLeft },
-      { id: 'accounts', label: 'Cash & Banks', icon: Landmark },
-      { id: 'expenses', label: 'Expenses', icon: Wallet },
-      { id: 'formulas', label: 'Formula Sheet', icon: Calculator },
-      { id: 'staff', label: 'Staff & Roles', icon: ShieldCheck },
+      { id: 'payments', ne: 'भुक्तानी', en: 'Payments', icon: ArrowDownLeft },
+      { id: 'accounts', ne: 'नगद र बैंक', en: 'Cash & Bank', icon: Landmark },
+      { id: 'expenses', ne: 'खर्चहरू', en: 'Expenses', icon: Wallet },
+      { id: 'formulas', ne: 'सूत्र पाना', en: 'Formula Sheet', icon: Calculator },
+      { id: 'staff', ne: 'कर्मचारी र भूमिका', en: 'Staff & Roles', icon: ShieldCheck },
     ],
   },
 ];
 
-const SHEET_LABELS: Record<SheetId, string> = {
-  dashboard: 'Summary',
-  daybook: 'Daybook',
-  reports: 'Business Reports',
-  pos: 'Quick POS',
-  sales: 'Sales Invoices',
-  estimates: 'Estimates & Quotations',
-  'bill-designer': 'Bill Designer & Card',
-  storefront: 'Web Storefront Builder',
-  'online-orders': 'Online Orders Inbox',
-  inventory: 'Inventory Sheet',
-  purchases: 'Purchases Sheet',
-  customers: 'Customers Directory',
-  suppliers: 'Suppliers Directory',
-  payments: 'Payment In / Out',
-  accounts: 'Cash & Bank Accounts',
-  expenses: 'Expenses Sheet',
-  formulas: 'Formula Sheet',
-  staff: 'Staff & Roles',
+const SHEET_LABELS: Record<SheetId, { ne: string; en: string }> = {
+  dashboard: { ne: 'सारांश', en: 'Dashboard' },
+  daybook: { ne: 'डेबुक (दैनिक खाता)', en: 'Daybook' },
+  reports: { ne: 'व्यापार रिपोर्ट', en: 'Business Reports' },
+  pos: { ne: 'छिटो POS', en: 'Quick POS' },
+  sales: { ne: 'बिक्री बिलहरू', en: 'Sales Invoices' },
+  estimates: { ne: 'कोटेशन र अनुमान', en: 'Estimates & Quotes' },
+  'bill-designer': { ne: 'बिल डिजाइनर र कार्ड', en: 'Bill Designer & Card' },
+  storefront: { ne: 'वेब स्टोरफ्रन्ट बिल्डर', en: 'Storefront Builder' },
+  'online-orders': { ne: 'अनलाइन अर्डर इनबक्स', en: 'Online Orders' },
+  inventory: { ne: 'स्टक (Inventory)', en: 'Inventory' },
+  purchases: { ne: 'खरिद (Purchases)', en: 'Purchases' },
+  customers: { ne: 'ग्राहक सूची', en: 'Customers' },
+  suppliers: { ne: 'आपूर्तिकर्ता सूची', en: 'Suppliers' },
+  payments: { ne: 'भुक्तानी लेनदेन', en: 'Payments' },
+  accounts: { ne: 'नगद र बैंक खाता', en: 'Cash & Bank Accounts' },
+  expenses: { ne: 'खर्च विवरण', en: 'Expenses' },
+  formulas: { ne: 'सूत्र पाना', en: 'Formula Sheet' },
+  staff: { ne: 'कर्मचारी र भूमिका', en: 'Staff & Roles' },
+  'saas-admin': { ne: 'SaaS सुपर एडमिन', en: 'SaaS Admin' },
+};
+
+const ROLE_LABELS: Record<string, string> = {
+  Owner: 'मालिक',
+  Manager: 'व्यवस्थापक',
+  Cashier: 'क्यासियर',
+  Accountant: 'लेखापाल',
 };
 
 const SPREADSHEET_SHEETS = new Set<SheetId>([
@@ -129,6 +144,13 @@ interface WorkbookShellProps {
   onSignOut: () => void;
   activeCell: ActiveCellInfo | null;
   sheetCounts: Partial<Record<SheetId, number>>;
+  lowStockCount?: number;
+  outOfStockCount?: number;
+  isSuperAdmin?: boolean;
+  subscriptionBanner?: ReactNode;
+  offlinePendingCount?: number;
+  offlineSyncing?: boolean;
+  onSyncOfflineQueue?: () => void;
   children: ReactNode;
 }
 
@@ -146,8 +168,16 @@ export function WorkbookShell({
   onSignOut,
   activeCell,
   sheetCounts,
+  lowStockCount = 0,
+  outOfStockCount = 0,
+  isSuperAdmin = false,
+  subscriptionBanner,
+  offlinePendingCount,
+  offlineSyncing,
+  onSyncOfflineQueue,
   children,
 }: WorkbookShellProps) {
+  const { lang, setLang, t } = useLanguage();
   const [formulaDraft, setFormulaDraft] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -182,27 +212,28 @@ export function WorkbookShell({
           type="button"
           onClick={() => setMobileMenuOpen(false)}
           className="lg:hidden p-1.5 text-slate-500 hover:bg-slate-100 rounded-md"
-          aria-label="Close navigation"
+          aria-label="मेनु बन्द गर्नुहोस्"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
       {/* Scrollable groups */}
-      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4" aria-label="Workspace navigation">
+      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4" aria-label={t('मुख्य मेनु', 'Main navigation')}>
         {NAV_GROUPS.map((group) => {
           const visibleItems = group.items.filter((item) => allowed.has(item.id));
           if (visibleItems.length === 0) return null;
           return (
-            <div key={group.title}>
+            <div key={group.titleEn}>
               <div className="px-2.5 mb-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
-                {group.title}
+                {t(group.titleNe, group.titleEn)}
               </div>
               <div className="space-y-0.5">
                 {visibleItems.map((tab) => {
                   const Icon = tab.icon;
                   const active = activeSheet === tab.id;
                   const count = sheetCounts[tab.id];
+                  const showStockAlert = tab.id === 'inventory' && lowStockCount > 0;
                   return (
                     <button
                       key={tab.id}
@@ -223,17 +254,36 @@ export function WorkbookShell({
                             active ? 'text-[#107c41]' : 'text-slate-400'
                           }`}
                         />
-                        <span className="truncate">{tab.label}</span>
+                        <span className="truncate">{t(tab.ne, tab.en)}</span>
                       </span>
-                      {typeof count === 'number' && count > 0 && (
-                        <span
-                          className={`font-mono tabular-nums text-[10.5px] ${
-                            active ? 'text-[#0d6835]' : 'text-slate-400'
-                          }`}
-                        >
-                          {count}
-                        </span>
-                      )}
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        {showStockAlert && (
+                          <span
+                            title={t(`${lowStockCount} कम / सकिएको स्टक`, `${lowStockCount} low/out of stock`)}
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold tabular-nums leading-none ${
+                              outOfStockCount > 0
+                                ? 'bg-red-100 text-red-700'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full motion-safe:animate-pulse ${
+                                outOfStockCount > 0 ? 'bg-red-500' : 'bg-amber-500'
+                              }`}
+                            />
+                            {lowStockCount}
+                          </span>
+                        )}
+                        {!showStockAlert && typeof count === 'number' && count > 0 && (
+                          <span
+                            className={`font-mono tabular-nums text-[10.5px] ${
+                              active ? 'text-[#0d6835]' : 'text-slate-400'
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        )}
+                      </span>
                     </button>
                   );
                 })}
@@ -241,13 +291,51 @@ export function WorkbookShell({
             </div>
           );
         })}
+
+        {isSuperAdmin && (
+          <div className="pt-2 border-t border-slate-200">
+            <div className="px-2.5 mb-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+              {t('प्लेटफर्म', 'Platform')}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onSelectSheet('saas-admin');
+                setMobileMenuOpen(false);
+              }}
+              className={`w-full px-2.5 py-2 rounded-md flex items-center justify-between gap-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                activeSheet === 'saas-admin'
+                  ? 'bg-[#e8f4ed] text-[#0d6835] font-semibold'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <ShieldCheck
+                  className={`w-4 h-4 shrink-0 ${
+                    activeSheet === 'saas-admin' ? 'text-[#107c41]' : 'text-[#107c41]/70'
+                  }`}
+                />
+                <span className="truncate">{t('SaaS सुपर एडमिन', 'SaaS Admin')}</span>
+              </span>
+              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[9.5px] font-mono font-bold text-slate-600">
+                ADMIN
+              </span>
+            </button>
+          </div>
+        )}
       </nav>
 
       {/* Bottom account strip */}
       <div className="p-3 border-t border-slate-200 bg-slate-50/70 space-y-2 shrink-0">
         <div className="flex items-center justify-between text-[11px] text-slate-600">
-          <span className="font-medium text-slate-700 truncate">Role: {activeRole}</span>
-          {fyLabel && <span className="font-mono text-slate-500">FY {fyLabel}</span>}
+          <span className="font-medium text-slate-700 truncate">
+            {t('भूमिका:', 'Role:')} {t(ROLE_LABELS[activeRole] ?? activeRole, activeRole)}
+          </span>
+          {fyLabel && (
+            <span className="font-mono text-slate-500">
+              {t('आ.व.', 'FY')} {fyLabel}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-1.5">
           <button
@@ -256,13 +344,13 @@ export function WorkbookShell({
             className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md"
           >
             <Settings className="w-3.5 h-3.5" />
-            <span>Settings</span>
+            <span>{t('सेटिङ्स', 'Settings')}</span>
           </button>
           <button
             type="button"
             onClick={onSignOut}
-            aria-label="Sign out"
-            title={userEmail ? `Sign out (${userEmail})` : 'Sign out'}
+            aria-label={t('साइन आउट', 'Sign out')}
+            title={userEmail ? `${t('साइन आउट', 'Sign out')} (${userEmail})` : t('साइन आउट', 'Sign out')}
             className="p-1.5 text-slate-500 bg-white border border-slate-200 hover:text-red-600 hover:bg-red-50 rounded-md"
           >
             <LogOut className="w-3.5 h-3.5" />
@@ -301,21 +389,53 @@ export function WorkbookShell({
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               className="lg:hidden p-2 -ml-1 text-slate-600 hover:bg-slate-100 rounded-md shrink-0"
-              aria-label="Open menu"
+              aria-label="मेनु खोल्नुहोस्"
             >
               <Menu className="w-4 h-4" />
             </button>
             <div className="min-w-0">
               <h1 className="text-sm font-bold text-slate-900 truncate whitespace-nowrap">
-                {SHEET_LABELS[activeSheet]}
+                {t(SHEET_LABELS[activeSheet].ne, SHEET_LABELS[activeSheet].en)}
               </h1>
               <p className="text-[11px] font-mono text-slate-500 hidden sm:block truncate whitespace-nowrap">
-                {bsToday}
+                {lang === 'ne' ? bsToday : `${today} · ${bsToday}`}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Nepali / English Language Toggle */}
+            <div
+              role="group"
+              aria-label="Language toggle"
+              className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-md text-[11px] font-semibold shrink-0"
+            >
+              <button
+                type="button"
+                onClick={() => setLang('ne')}
+                aria-pressed={lang === 'ne'}
+                className={`px-2 py-1 rounded transition-colors whitespace-nowrap leading-none ${
+                  lang === 'ne'
+                    ? 'bg-[#107c41] text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                ने
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                aria-pressed={lang === 'en'}
+                className={`px-2 py-1 rounded transition-colors whitespace-nowrap leading-none ${
+                  lang === 'en'
+                    ? 'bg-[#107c41] text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                EN
+              </button>
+            </div>
+
             <PWAInstallButton compact />
             <button
               type="button"
@@ -323,7 +443,7 @@ export function WorkbookShell({
               className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <Upload className="w-3.5 h-3.5" />
-              <span>Import</span>
+              <span>{t('आयात', 'Import')}</span>
             </button>
             <button
               type="button"
@@ -331,7 +451,7 @@ export function WorkbookShell({
               className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Export</span>
+              <span>{t('निर्यात', 'Export')}</span>
             </button>
             <button
               type="button"
@@ -339,7 +459,7 @@ export function WorkbookShell({
               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0d6835] bg-[#e8f4ed] hover:bg-[#d7ebdf] rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowDownLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Payment In</span>
+              <span className="hidden sm:inline">{t('रकम प्राप्त', 'Payment In')}</span>
             </button>
             <button
               type="button"
@@ -347,7 +467,7 @@ export function WorkbookShell({
               className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>New Sale</span>
+              <span>{t('नयाँ बिक्री', 'New Sale')}</span>
             </button>
           </div>
         </header>
@@ -365,8 +485,8 @@ export function WorkbookShell({
               readOnly={!activeCell?.editable}
               placeholder={
                 activeCell
-                  ? `${activeCell.label} (read-only calculated cell)`
-                  : 'Select any cell to inspect or double-click to edit'
+                  ? `${activeCell.label} (${t('हेर्ने मात्र / गणना गरिएको सेल', 'Read-only / formula cell')})`
+                  : t('कुनै पनि सेल हेर्न क्लिक गर्नुहोस्', 'Click any cell to inspect value or formula')
               }
               onChange={(e) => setFormulaDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -390,11 +510,15 @@ export function WorkbookShell({
             {activeCell && (
               <span className="text-[11px] text-slate-400 hidden sm:inline whitespace-nowrap shrink-0">
                 {activeCell.label}
-                {activeCell.editable ? ' · Editable' : ' · Computed'}
+                {activeCell.editable
+                  ? t(' · सम्पादन योग्य', ' · editable')
+                  : t(' · हेर्ने मात्र', ' · read-only')}
               </span>
             )}
           </div>
         )}
+
+        {subscriptionBanner}
 
         {/* Active View Content */}
         <main className="flex-1 min-h-0 flex flex-col overflow-hidden pb-14 lg:pb-0 print:pb-0 print:overflow-visible print:block">
@@ -404,32 +528,44 @@ export function WorkbookShell({
 
       {/* Mobile Bottom Navigation Bar */}
       <nav
-        aria-label="Quick navigation"
+        aria-label={t('छिटो मेनु', 'Quick navigation')}
         className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 backdrop-blur border-t border-slate-200 flex items-center justify-around px-1"
       >
         {(
           [
-            { id: 'dashboard', label: 'Summary', icon: LayoutDashboard },
-            { id: 'pos', label: 'POS', icon: ScanBarcode },
-            { id: 'sales', label: 'Sales', icon: ReceiptText },
-            { id: 'inventory', label: 'Stock', icon: Package },
+            { id: 'dashboard', ne: 'सारांश', en: 'Home', icon: LayoutDashboard },
+            { id: 'pos', ne: 'POS', en: 'POS', icon: ScanBarcode },
+            { id: 'sales', ne: 'बिक्री', en: 'Sales', icon: ReceiptText },
+            { id: 'inventory', ne: 'स्टक', en: 'Stock', icon: Package },
           ] as const
         )
           .filter((item) => allowed.has(item.id))
           .map((item) => {
             const Icon = item.icon;
             const active = activeSheet === item.id;
+            const showStockAlert = item.id === 'inventory' && lowStockCount > 0;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onSelectSheet(item.id)}
-                className={`flex-1 min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium transition-colors ${
+                className={`relative flex-1 min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium transition-colors ${
                   active ? 'text-[#107c41]' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                <Icon className="w-[18px] h-[18px]" />
-                <span className="truncate leading-none">{item.label}</span>
+                <div className="relative">
+                  <Icon className="w-[18px] h-[18px]" />
+                  {showStockAlert && (
+                    <span
+                      className={`absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-mono font-bold text-white flex items-center justify-center leading-none motion-safe:animate-pulse ${
+                        outOfStockCount > 0 ? 'bg-red-500' : 'bg-amber-500'
+                      }`}
+                    >
+                      {lowStockCount > 99 ? '99+' : lowStockCount}
+                    </span>
+                  )}
+                </div>
+                <span className="truncate leading-none">{t(item.ne, item.en)}</span>
               </button>
             );
           })}
@@ -439,11 +575,15 @@ export function WorkbookShell({
           className="flex-1 min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-slate-500 hover:text-slate-800 transition-colors"
         >
           <Menu className="w-[18px] h-[18px]" />
-          <span className="leading-none">More</span>
+          <span className="leading-none">{t('थप', 'More')}</span>
         </button>
       </nav>
 
-      <OfflineIndicator />
+      <OfflineIndicator
+        pendingCount={offlinePendingCount}
+        syncing={offlineSyncing}
+        onSyncNow={onSyncOfflineQueue}
+      />
     </div>
   );
 }

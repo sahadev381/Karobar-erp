@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, Download, Printer, X, Calendar } from 'lucide-react';
+import { Search, Download, Printer, X } from 'lucide-react';
 import {
   BillTemplate,
   CurrencyCode,
@@ -16,6 +16,7 @@ import {
 import { exportSheetFile } from '../lib/excelIO';
 import { formatDisplayDate } from '../lib/nepaliDate';
 import { BillPreview } from './BillPreview';
+import { DualDatePicker } from './DualDatePicker';
 
 type DaybookType = 'all' | 'Sale' | 'Purchase' | 'Expense' | 'Payment' | 'Return';
 
@@ -269,18 +270,15 @@ export function DaybookSheet({
             </button>
           </div>
 
-          <div className="relative flex items-center">
-            <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => {
-                setSelectedDate(e.target.value);
-                setDateMode('single');
-              }}
-              className="pl-8 pr-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
-            />
-          </div>
+          <DualDatePicker
+            value={selectedDate}
+            onChange={(next) => {
+              setSelectedDate(next);
+              setDateMode('single');
+            }}
+            compact
+            className="w-[218px]"
+          />
 
           <div className="inline-flex items-center p-0.5 bg-slate-200/70 rounded-md text-xs">
             {(['all', 'Sale', 'Purchase', 'Expense', 'Payment', 'Return'] as const).map((t) => (

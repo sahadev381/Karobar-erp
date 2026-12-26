@@ -14,8 +14,10 @@ import {
 import { getFiscalYearAdRange, getNepaliFiscalYear } from '../lib/nepaliDate';
 import { exportSheetFile } from '../lib/excelIO';
 import { buildSupplierWhatsAppHref } from '../lib/whatsapp';
+import { DualDatePicker } from './DualDatePicker';
+import { RevenueTrendChart } from './RevenueTrendChart';
 
-type ReportTab = 'pnl' | 'aging' | 'item-profit' | 'low-stock' | 'vat';
+type ReportTab = 'pnl' | 'trend' | 'aging' | 'item-profit' | 'low-stock' | 'vat';
 
 interface ReportsViewProps {
   shopName?: string;
@@ -213,6 +215,28 @@ export function ReportsView({
         lowStockRows.map((r) => [r.sku, r.name, r.supplierName, r.stockQty, r.reorderLevel, r.suggestedQty, r.estCost]),
         'xlsx'
       );
+    } else if (tab === 'trend') {
+      const map = new Map<string, { rev: number; profit: number; exp: number }>();
+      for (const s of activeSales) {
+        const cur = map.get(s.date) ?? { rev: 0, profit: 0, exp: 0 };
+        cur.rev += s.totalAmount;
+        cur.profit += s.grossProfit;
+        map.set(s.date, cur);
+      }
+      for (const e of rangeExpenses) {
+        const cur = map.get(e.date) ?? { rev: 0, profit: 0, exp: 0 };
+        cur.exp += e.amount;
+        map.set(e.date, cur);
+      }
+      const rows = Array.from(map.entries())
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([d, v]) => [d, Number(v.rev.toFixed(2)), Number(v.profit.toFixed(2)), Number(v.exp.toFixed(2)), Number((v.profit - v.exp).toFixed(2))]);
+      exportSheetFile(
+        'Sales_Revenue_Trend',
+        ['Date (AD)', 'Revenue (NRS)', 'Gross Profit (NRS)', 'Expenses (NRS)', 'Net Profit (NRS)'],
+        rows,
+        'xlsx'
+      );
     } else {
       exportSheetFile(
         'VAT_Summary',
@@ -230,6 +254,7 @@ export function ReportsView({
 
   const TABS: { id: ReportTab; label: string }[] = [
     { id: 'pnl', label: 'Profit & Loss' },
+    { id: 'trend', label: 'बिक्री ट्रेन्ड (Trend)' },
     { id: 'aging', label: 'Udhaaro Aging' },
     { id: 'item-profit', label: 'Item-wise Profit' },
     { id: 'low-stock', label: 'Low-Stock Reorder' },
@@ -275,19 +300,21 @@ export function ReportsView({
 
       {/* Date / Fiscal Year bar */}
       <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-2 text-xs">
-        <span className="text-slate-500 font-medium">Period:</span>
-        <input
-          type="date"
+        <span className="text-slate-500 font-medium">अवधि (BS / AD):</span>
+        <DualDatePicker
           value={startDate}
-          onChange={(e) => setStartDate(e.target.value)}
-          className="px-2 py-1 font-mono bg-white border border-slate-200 rounded"
+          onChange={setStartDate}
+          compact
+          placeholder="सुरु मिति"
+          className="w-[215px]"
         />
-        <span className="text-slate-400">to</span>
-        <input
-          type="date"
+        <span className="text-slate-400">देखि</span>
+        <DualDatePicker
           value={endDate}
-          onChange={(e) => setEndDate(e.target.value)}
-          className="px-2 py-1 font-mono bg-white border border-slate-200 rounded"
+          onChange={setEndDate}
+          compact
+          placeholder="अन्तिम मिति"
+          className="w-[215px]"
         />
         <button
           type="button"
@@ -320,11 +347,17 @@ export function ReportsView({
       {/* Body */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         {tab === 'pnl' && (
-          <div className="max-w-3xl bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">Profit &amp; Loss Statement</h3>
-              <span className="text-xs font-mono text-slate-500">{activeSales.length} active sale lines</span>
-            </div>
+          <div className="space-y-5 max-w-5xl">
+            <RevenueTrendChart
+              currency={currency}
+              sales={activeSales}
+              expenses={rangeExpenses}
+            />
+            <div className="max-w-3xl bg-white border border-slate-200 rounded-lg overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900">Profit &amp; Loss Statement</h3>
+                <span className="text-xs font-mono text-slate-500">{activeSales.length} active sale lines</span>
+              </div>
             <div className="divide-y divide-slate-200 text-xs font-mono tabular-nums">
               <div className="px-5 py-3 flex justify-between">
                 <span className="font-sans text-slate-700">Gross Revenue (incl. VAT)</span>
@@ -359,6 +392,18 @@ export function ReportsView({
                 </span>
               </div>
             </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'trend' && (
+          <div className="max-w-5xl">
+            <RevenueTrendChart
+              currency={currency}
+              sales={activeSales}
+              expenses={rangeExpenses}
+              showTable
+            />
           </div>
         )}
 

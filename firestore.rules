@@ -31,6 +31,13 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.uid == userId;
     }
 
+    function isSuperAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'nirsana3854@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
     function hasShopProfile(userId) {
       return exists(/databases/$(database)/documents/users/$(userId));
     }
@@ -442,6 +449,57 @@ service cloud.firestore {
         && data.linkedSaleId is string && data.linkedSaleId.size() <= 80
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidSaasTenant(data, tenantId) {
+      return data.ownerId is string
+        && data.ownerId == tenantId
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 100
+        && data.ownerEmail is string && data.ownerEmail.size() <= 120
+        && data.ownerPhone is string && data.ownerPhone.size() <= 30
+        && data.storefrontSlug is string && data.storefrontSlug.size() <= 48
+        && data.plan in ['Trial', 'Starter', 'Pro', 'Enterprise']
+        && data.status in ['Active', 'Trial', 'Suspended', 'Expired']
+        && isNonNegNumber(data.monthlyFee, 1000000)
+        && isValidDateString(data.expiresAt)
+        && data.featureStorefront is bool
+        && data.featureWhatsapp is bool
+        && data.featureOfflinePos is bool
+        && data.featureBarcodePrint is bool
+        && isNonNegNumber(data.skuCount, 1000000)
+        && isNonNegNumber(data.invoiceCount, 10000000)
+        && isValidDateString(data.lastActiveAt)
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSaasPayment(data) {
+      return data.tenantId is string
+        && data.tenantId.size() >= 1
+        && data.tenantId.size() <= 128
+        && data.tenantId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 100
+        && data.refNo is string && data.refNo.size() >= 1 && data.refNo.size() <= 40
+        && isValidDateString(data.date)
+        && data.plan in ['Trial', 'Starter', 'Pro', 'Enterprise']
+        && isPosNumber(data.months, 36)
+        && isPosNumber(data.amount, 10000000)
+        && data.paymentMethod in ['eSewa', 'Khalti', 'Fonepay QR', 'Bank Transfer', 'Cash']
+        && data.status in ['Paid', 'Pending', 'Refunded']
+        && data.notes is string && data.notes.size() <= 240
+        && data.recordedBy is string && data.recordedBy.size() >= 1 && data.recordedBy.size() <= 128 && data.recordedBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminEntry(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128 && data.addedBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp;
     }
 
     // ---- Parent Shop Profile ----
@@ -943,6 +1001,109 @@ service cloud.firestore {
           && isVerifiedUser()
           && existing().ownerId == request.auth.uid;
       }
+    }
+
+    // ---- Super Admin Allowlist ----
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(adminUid)
+        && isSuperAdmin()
+        && incoming().keys().hasAll(['email', 'addedBy', 'createdAt'])
+        && incoming().keys().hasOnly(['email', 'addedBy', 'createdAt'])
+        && isValidAdminEntry(incoming())
+        && incoming().addedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(adminUid) && isSuperAdmin();
+    }
+
+    // ---- Multi-Tenant SaaS Directory & Feature Gates ----
+    match /saasTenants/{tenantId} {
+      allow get: if isValidId(tenantId) && (isSuperAdmin() || isOwner(tenantId));
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(tenantId)
+        && incoming().keys().hasAll([
+          'ownerId', 'shopName', 'ownerEmail', 'ownerPhone', 'storefrontSlug',
+          'plan', 'status', 'monthlyFee', 'expiresAt',
+          'featureStorefront', 'featureWhatsapp', 'featureOfflinePos', 'featureBarcodePrint',
+          'skuCount', 'invoiceCount', 'lastActiveAt', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'ownerId', 'shopName', 'ownerEmail', 'ownerPhone', 'storefrontSlug',
+          'plan', 'status', 'monthlyFee', 'expiresAt',
+          'featureStorefront', 'featureWhatsapp', 'featureOfflinePos', 'featureBarcodePrint',
+          'skuCount', 'invoiceCount', 'lastActiveAt', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidSaasTenant(incoming(), tenantId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (
+            isOwner(tenantId)
+            && incoming().plan == 'Trial'
+            && incoming().status == 'Trial'
+            && incoming().monthlyFee == 0
+            && incoming().notes == ''
+            && incoming().featureStorefront == true
+            && incoming().featureWhatsapp == true
+            && incoming().featureOfflinePos == true
+            && incoming().featureBarcodePrint == true
+          )
+        );
+      allow update: if isValidId(tenantId)
+        && isValidSaasTenant(incoming(), tenantId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'shopName', 'ownerEmail', 'ownerPhone', 'storefrontSlug',
+              'plan', 'status', 'monthlyFee', 'expiresAt',
+              'featureStorefront', 'featureWhatsapp', 'featureOfflinePos', 'featureBarcodePrint',
+              'skuCount', 'invoiceCount', 'lastActiveAt', 'notes', 'updatedAt'
+            ]))
+          ||
+          (isOwner(tenantId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'shopName', 'storefrontSlug', 'skuCount', 'invoiceCount', 'lastActiveAt', 'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(tenantId) && isSuperAdmin();
+    }
+
+    // ---- Super Admin Only SaaS Subscription Billing Ledger ----
+    match /saasPayments/{paymentId} {
+      allow get: if isValidId(paymentId) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(paymentId)
+        && isSuperAdmin()
+        && incoming().keys().hasAll([
+          'tenantId', 'shopName', 'refNo', 'date', 'plan', 'months', 'amount',
+          'paymentMethod', 'status', 'notes', 'recordedBy', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'tenantId', 'shopName', 'refNo', 'date', 'plan', 'months', 'amount',
+          'paymentMethod', 'status', 'notes', 'recordedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidSaasPayment(incoming())
+        && incoming().recordedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/saasTenants/$(incoming().tenantId));
+      allow update: if isValidId(paymentId)
+        && isSuperAdmin()
+        && isValidSaasPayment(incoming())
+        && incoming().tenantId == existing().tenantId
+        && incoming().recordedBy == existing().recordedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'notes', 'refNo', 'paymentMethod', 'updatedAt'
+        ]);
+      allow delete: if isValidId(paymentId) && isSuperAdmin();
     }
   }
 }

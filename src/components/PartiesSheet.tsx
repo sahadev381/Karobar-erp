@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BookOpen, Plus, Search, Download, X, MessageCircle } from 'lucide-react';
+import { BookOpen, Plus, Search, Download, X, MessageCircle, Lock, BellRing } from 'lucide-react';
 import { CurrencyCode, Customer, PartyType, Product, Supplier, formatMoney } from '../types/erp';
 import { CustomerInput, SupplierInput } from '../lib/erpService';
 import { exportSheetFile } from '../lib/excelIO';
@@ -20,8 +20,6 @@ export function CustomersSheet({
   currency,
   customers,
   onAdd,
-  onUpdate,
-  onDelete,
   onOpenLedger,
   onActiveCellChange,
 }: CustomersSheetProps) {
@@ -49,12 +47,12 @@ export function CustomersSheet({
 
   const columns: GridColumn<Customer>[] = useMemo(
     () => [
-      { key: 'name', header: 'Customer Name', editable: false, getValue: (r) => r.name, summary: (rows) => `${rows.length} customers` },
-      { key: 'phone', header: 'Phone', mono: true, editable: false, getValue: (r) => r.phone },
-      { key: 'email', header: 'Email', editable: false, getValue: (r) => r.email },
+      { key: 'name', header: 'ग्राहकको नाम', editable: false, getValue: (r) => r.name, summary: (rows) => `${rows.length} ग्राहक` },
+      { key: 'phone', header: 'फोन', mono: true, editable: false, getValue: (r) => r.phone },
+      { key: 'email', header: 'इमेल', editable: false, getValue: (r) => r.email },
       {
         key: 'balanceDue',
-        header: 'Balance Due',
+        header: 'बाँकी / उधारो',
         mono: true,
         align: 'right',
         editable: false,
@@ -67,7 +65,7 @@ export function CustomersSheet({
         ),
         summary: (rows) => formatMoney(rows.reduce((a, r) => a + r.balanceDue, 0), currency),
       },
-      { key: 'notes', header: 'Notes', editable: false, getValue: (r) => r.notes },
+      { key: 'notes', header: 'कैफियत', editable: false, getValue: (r) => r.notes },
     ],
     [currency]
   );
@@ -87,15 +85,21 @@ export function CustomersSheet({
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-white">
       <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search customer, phone, email..."
-            className="pl-8 pr-3 py-1.5 w-60 text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
-          />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="ग्राहक, फोन, इमेल खोज्नुहोस्..."
+              className="pl-8 pr-3 py-1.5 w-60 text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
+            />
+          </div>
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+            <Lock className="w-3 h-3" />
+            हेर्ने मात्र
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -119,7 +123,7 @@ export function CustomersSheet({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
           >
             <Plus className="w-3.5 h-3.5" />
-            Add Customer
+            ग्राहक थप्नुहोस्
           </button>
         </div>
       </div>
@@ -127,17 +131,14 @@ export function CustomersSheet({
       <SpreadsheetGrid
         rows={filtered}
         columns={columns}
-        onDeleteRow={(row) => {
-          onDelete(row);
-        }}
         rowActions={
           onOpenLedger
             ? (row) => (
                 <button
                   type="button"
                   onClick={() => onOpenLedger('customer', row.id)}
-                  title="Open Khata / Party Ledger"
-                  aria-label="Open ledger"
+                  title="खाता / लेजर हेर्नुहोस्"
+                  aria-label="खाता हेर्नुहोस्"
                   className="p-1.5 text-slate-400 hover:text-[#107c41] hover:bg-[#e8f4ed] rounded transition-colors"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
@@ -146,15 +147,15 @@ export function CustomersSheet({
             : undefined
         }
         onActiveCellChange={onActiveCellChange}
-        emptyTitle="No customers saved yet"
-        emptyDescription="Keep a private ledger of repeat buyers, contact details, and open store credit balances."
+        emptyTitle="कुनै ग्राहक थपिएको छैन"
+        emptyDescription="नियमित ग्राहक, फोन नम्बर र उधारो बाँकीको सुरक्षित सूची यहाँ राख्नुहोस्।"
         emptyAction={
           <button
             type="button"
             onClick={() => setShowAdd(true)}
             className="px-4 py-2 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
           >
-            Add First Customer
+            पहिलो ग्राहक थप्नुहोस्
           </button>
         }
       />
@@ -248,6 +249,8 @@ interface SuppliersSheetProps {
   currency: CurrencyCode;
   suppliers: Supplier[];
   products?: Product[];
+  restockDueCount?: number;
+  onOpenRestockReminders?: () => void;
   onAdd: (input: SupplierInput) => Promise<void>;
   onUpdate: (id: string, patch: Partial<SupplierInput>) => Promise<void>;
   onDelete: (s: Supplier) => Promise<void>;
@@ -260,9 +263,9 @@ export function SuppliersSheet({
   currency,
   suppliers,
   products = [],
+  restockDueCount = 0,
+  onOpenRestockReminders,
   onAdd,
-  onUpdate,
-  onDelete,
   onOpenLedger,
   onActiveCellChange,
 }: SuppliersSheetProps) {
@@ -292,13 +295,13 @@ export function SuppliersSheet({
 
   const columns: GridColumn<Supplier>[] = useMemo(
     () => [
-      { key: 'name', header: 'Supplier Name', editable: false, getValue: (r) => r.name, summary: (rows) => `${rows.length} suppliers` },
-      { key: 'contactPerson', header: 'Contact Person', editable: false, getValue: (r) => r.contactPerson },
-      { key: 'phone', header: 'Phone', mono: true, editable: false, getValue: (r) => r.phone },
-      { key: 'email', header: 'Email', editable: false, getValue: (r) => r.email },
+      { key: 'name', header: 'आपूर्तिकर्ताको नाम', editable: false, getValue: (r) => r.name, summary: (rows) => `${rows.length} आपूर्तिकर्ता` },
+      { key: 'contactPerson', header: 'सम्पर्क व्यक्ति', editable: false, getValue: (r) => r.contactPerson },
+      { key: 'phone', header: 'फोन', mono: true, editable: false, getValue: (r) => r.phone },
+      { key: 'email', header: 'इमेल', editable: false, getValue: (r) => r.email },
       {
         key: 'leadTimeDays',
-        header: 'Lead Time (d)',
+        header: 'समय (दिन)',
         mono: true,
         align: 'right',
         editable: false,
@@ -307,7 +310,7 @@ export function SuppliersSheet({
       },
       {
         key: 'balanceOwed',
-        header: 'Balance Owed',
+        header: 'दिनुपर्ने रकम',
         mono: true,
         align: 'right',
         editable: false,
@@ -320,7 +323,7 @@ export function SuppliersSheet({
         ),
         summary: (rows) => formatMoney(rows.reduce((a, r) => a + r.balanceOwed, 0), currency),
       },
-      { key: 'notes', header: 'Notes', editable: false, getValue: (r) => r.notes },
+      { key: 'notes', header: 'कैफियत', editable: false, getValue: (r) => r.notes },
     ],
     [currency]
   );
@@ -340,17 +343,42 @@ export function SuppliersSheet({
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-white">
       <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search supplier, contact..."
-            className="pl-8 pr-3 py-1.5 w-60 text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
-          />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="आपूर्तिकर्ता, सम्पर्क खोज्नुहोस्..."
+              className="pl-8 pr-3 py-1.5 w-60 text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
+            />
+          </div>
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+            <Lock className="w-3 h-3" />
+            हेर्ने मात्र
+          </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenRestockReminders && (
+            <button
+              type="button"
+              onClick={onOpenRestockReminders}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md border transition-colors ${
+                restockDueCount > 0
+                  ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <BellRing className={`w-3.5 h-3.5 ${restockDueCount > 0 ? 'text-amber-700' : 'text-[#107c41]'}`} />
+              <span>WhatsApp रिमाइन्डर</span>
+              {restockDueCount > 0 && (
+                <span className="font-mono tabular-nums text-[11px] font-bold text-amber-800">
+                  ({restockDueCount})
+                </span>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={() =>
@@ -372,7 +400,7 @@ export function SuppliersSheet({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
           >
             <Plus className="w-3.5 h-3.5" />
-            Add Supplier
+            आपूर्तिकर्ता थप्नुहोस्
           </button>
         </div>
       </div>
@@ -380,9 +408,6 @@ export function SuppliersSheet({
       <SpreadsheetGrid
         rows={filtered}
         columns={columns}
-        onDeleteRow={(row) => {
-          onDelete(row);
-        }}
         rowActions={(row) => {
           const lowItems = products.filter(
             (p) =>
@@ -396,8 +421,8 @@ export function SuppliersSheet({
                   href={buildSupplierWhatsAppHref(shopName, row, lowItems)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title={`WhatsApp PO (${lowItems.length} low-stock item${lowItems.length === 1 ? '' : 's'})`}
-                  aria-label={`Send WhatsApp reorder to ${row.name}`}
+                  title={`WhatsApp PO (${lowItems.length} कम स्टक सामान)`}
+                  aria-label={`${row.name} लाई WhatsApp अर्डर पठाउनुहोस्`}
                   className="p-1.5 text-[#107c41] hover:bg-[#e8f4ed] rounded transition-colors inline-flex items-center"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
@@ -407,8 +432,8 @@ export function SuppliersSheet({
                 <button
                   type="button"
                   onClick={() => onOpenLedger('supplier', row.id)}
-                  title="Open Supplier Khata / Ledger"
-                  aria-label="Open ledger"
+                  title="आपूर्तिकर्ता खाता / लेजर"
+                  aria-label="खाता हेर्नुहोस्"
                   className="p-1.5 text-slate-400 hover:text-[#107c41] hover:bg-[#e8f4ed] rounded transition-colors"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
@@ -418,15 +443,15 @@ export function SuppliersSheet({
           );
         }}
         onActiveCellChange={onActiveCellChange}
-        emptyTitle="No suppliers saved yet"
-        emptyDescription="Track wholesale vendors, lead times, and payable balances inside your private workbook."
+        emptyTitle="कुनै आपूर्तिकर्ता थपिएको छैन"
+        emptyDescription="थोक बिक्रेता र तिर्न बाँकी हिसाबको सुरक्षित सूची यहाँ राख्नुहोस्।"
         emptyAction={
           <button
             type="button"
             onClick={() => setShowAdd(true)}
             className="px-4 py-2 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
           >
-            Add First Supplier
+            पहिलो आपूर्तिकर्ता थप्नुहोस्
           </button>
         }
       />

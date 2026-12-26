@@ -34,7 +34,8 @@ export type SheetId =
   | 'accounts'
   | 'expenses'
   | 'formulas'
-  | 'staff';
+  | 'staff'
+  | 'saas-admin';
 
 export type PriceTier = 'retail' | 'wholesale' | 'mrp';
 export type DateDisplayMode = 'ad_bs' | 'bs' | 'ad';

@@ -1114,8 +1114,15 @@ export async function createMultiItemSale(
     productsById: Map<string, Product>;
     linkedCustomer?: Customer;
     linkedAccount?: Account;
+    accountDeposits?: { account: Account; amount: number }[];
   }
-): Promise<{ sales: Sale[]; stockDeltas: Record<string, number>; customerNextBalance?: number; accountNextBalance?: number }> {
+): Promise<{
+  sales: Sale[];
+  stockDeltas: Record<string, number>;
+  customerNextBalance?: number;
+  accountNextBalance?: number;
+  accountNextBalances?: Record<string, number>;
+}> {
   const invoiceNo = clampStr(header.invoiceNo, LIMITS.invoiceNo, `INV-${Date.now().toString().slice(-5)}`);
   const date = safeDate(header.date);
   const customerName = clampStr(header.customerName, LIMITS.customerName, 'Walk-in Customer');
@@ -1200,17 +1207,40 @@ export async function createMultiItemSale(
   }
 
   let accountNextBalance: number | undefined;
-  if (opts.linkedAccount && paid > 0 && status !== 'Voided') {
-    accountNextBalance = clampNum(opts.linkedAccount.balance + paid, -100000000, 1000000000);
-    batch.update(doc(db, 'users', uid, 'accounts', opts.linkedAccount.id), {
-      balance: accountNextBalance,
-      updatedAt: serverTimestamp(),
-    });
+  const accountNextBalances: Record<string, number> = {};
+  if (status !== 'Voided') {
+    if (opts.accountDeposits && opts.accountDeposits.length > 0) {
+      const grouped = new Map<string, { account: Account; amount: number }>();
+      for (const dep of opts.accountDeposits) {
+        if (!dep.account || dep.amount <= 0) continue;
+        const existing = grouped.get(dep.account.id);
+        if (existing) existing.amount += dep.amount;
+        else grouped.set(dep.account.id, { account: dep.account, amount: dep.amount });
+      }
+      for (const [accId, entry] of grouped.entries()) {
+        const nextBal = clampNum(entry.account.balance + entry.amount, -100000000, 1000000000);
+        accountNextBalances[accId] = nextBal;
+        batch.update(doc(db, 'users', uid, 'accounts', accId), {
+          balance: nextBal,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      if (opts.linkedAccount && accountNextBalances[opts.linkedAccount.id] !== undefined) {
+        accountNextBalance = accountNextBalances[opts.linkedAccount.id];
+      }
+    } else if (opts.linkedAccount && paid > 0) {
+      accountNextBalance = clampNum(opts.linkedAccount.balance + paid, -100000000, 1000000000);
+      accountNextBalances[opts.linkedAccount.id] = accountNextBalance;
+      batch.update(doc(db, 'users', uid, 'accounts', opts.linkedAccount.id), {
+        balance: accountNextBalance,
+        updatedAt: serverTimestamp(),
+      });
+    }
   }
 
   try {
     await batch.commit();
-    return { sales: createdSales, stockDeltas, customerNextBalance, accountNextBalance };
+    return { sales: createdSales, stockDeltas, customerNextBalance, accountNextBalance, accountNextBalances };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `users/${uid}/sales`);
   }

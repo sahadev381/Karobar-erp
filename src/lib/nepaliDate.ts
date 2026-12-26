@@ -39,10 +39,75 @@ export const BS_MONTHS = [
   'Chaitra',
 ] as const;
 
+export const BS_MONTHS_NE = [
+  'वैशाख',
+  'जेठ',
+  'असार',
+  'साउन',
+  'भदौ',
+  'असोज',
+  'कार्तिक',
+  'मंसिर',
+  'पुस',
+  'माघ',
+  'फागुन',
+  'चैत',
+] as const;
+
+export const BS_WEEKDAYS_SHORT_NE = ['आइत', 'सोम', 'मंगल', 'बुध', 'बिहि', 'शुक्र', 'शनि'] as const;
+export const AD_WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+export const AD_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+] as const;
+
 // Anchor: 2070-01-01 BS == 2013-04-14 AD
 const ANCHOR_AD_UTC = Date.UTC(2013, 3, 14);
 const MIN_BS_YEAR = 2070;
 const MAX_BS_YEAR = 2090;
+export const BS_YEAR_MIN = MIN_BS_YEAR;
+export const BS_YEAR_MAX = MAX_BS_YEAR;
+
+export function getBsMonthDays(by: number, bm: number): number {
+  const row = BS_MONTH_DAYS[by];
+  if (!row || bm < 1 || bm > 12) return 30;
+  return row[bm - 1];
+}
+
+export function getAdMonthDays(year: number, month1To12: number): number {
+  return new Date(Date.UTC(year, month1To12, 0)).getUTCDate();
+}
+
+export function addDaysIso(adIso: string, days: number): string {
+  const m = adIso.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return adIso;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + days));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(
+    d.getUTCDate()
+  ).padStart(2, '0')}`;
+}
+
+export function getDayOfWeekFromIso(adIso: string): number {
+  const m = adIso.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return 0;
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay();
+}
+
+export function formatBsCompactNe(adIso: string): string {
+  const bs = adToBs(adIso);
+  if (!bs) return adIso;
+  return `${BS_MONTHS_NE[bs.month - 1]} ${String(bs.day).padStart(2, '0')}, ${bs.year} BS`;
+}
 
 export interface BsDate {
   year: number;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth, signOutUser } from './lib/firebase';
 import {
@@ -83,8 +83,30 @@ import {
   Supplier,
   computeMetrics,
   createDefaultBillTemplate,
+  makeSafeId,
   todayIso,
 } from './types/erp';
+import {
+  OfflineQueuedSale,
+  SplitPaymentLeg,
+  enqueueOfflineSale,
+  isLikelyOfflineError,
+  loadOfflineQueue,
+  loadOfflineSnapshot,
+  removeOfflineSale,
+  saveOfflineSnapshot,
+} from './lib/offlineQueue';
+import {
+  DEFAULT_RESTOCK_SETTINGS,
+  RestockReminderLog,
+  RestockReminderSettings,
+  groupLowStockBySupplier,
+  isSupplierReminderDue,
+  loadRestockLogs,
+  loadRestockSettings,
+  saveRestockLogs,
+  saveRestockSettings,
+} from './lib/restockReminders';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthGate } from './components/AuthGate';
 import { WorkbookShell } from './components/WorkbookShell';
@@ -110,6 +132,11 @@ import { FormulaSheet } from './components/FormulaSheet';
 import { StaffRolesSheet } from './components/StaffRolesSheet';
 import { ExcelImportModal } from './components/ExcelImportModal';
 import { SettingsModal } from './components/SettingsModal';
+import { RestockRemindersModal } from './components/RestockRemindersModal';
+import { SaasAdminPanel } from './components/SaasAdminPanel';
+import { LanguageProvider } from './context/LanguageContext';
+import { SaasTenant, daysUntilIso } from './types/saas';
+import { checkIsSuperAdmin, syncOwnTenantTelemetry } from './lib/saasService';
 import {
   OnlineOrder,
   OnlineOrderStatus,
@@ -191,6 +218,15 @@ function RetailErpApp() {
 
   const [seeding, setSeeding] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [offlineQueue, setOfflineQueue] = useState<OfflineQueuedSale[]>([]);
+  const [offlineSyncing, setOfflineSyncing] = useState(false);
+  const [showRestockReminders, setShowRestockReminders] = useState(false);
+  const [restockSettings, setRestockSettings] = useState<RestockReminderSettings>(DEFAULT_RESTOCK_SETTINGS);
+  const [restockLogs, setRestockLogs] = useState<RestockReminderLog[]>([]);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [ownTenant, setOwnTenant] = useState<SaasTenant | null>(null);
+  const syncingRef = useRef(false);
+  const telemetrySyncedRef = useRef<string | null>(null);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -231,13 +267,36 @@ function RetailErpApp() {
       setScratchCells(data.scratchCells);
       setBillTemplate(savedBill);
       setStorefrontDraft(savedDraft);
+      saveOfflineSnapshot(u.uid, {
+        profile: shop,
+        billTemplate: savedBill,
+        products: data.products,
+        customers: data.customers,
+        accounts: data.accounts,
+      });
+    } catch (err) {
+      const snap = loadOfflineSnapshot(u.uid);
+      if (snap && isLikelyOfflineError(err)) {
+        if (snap.profile) setProfile(snap.profile);
+        if (snap.billTemplate) setBillTemplate(snap.billTemplate);
+        setProducts(snap.products ?? []);
+        setCustomers(snap.customers ?? []);
+        setAccounts(snap.accounts ?? []);
+        notify('अफलाइन क्यासबाट डेटा लोड भयो।');
+      } else {
+        throw err;
+      }
     } finally {
       setLoadingData(false);
     }
-  }, []);
+  }, [notify]);
 
   useEffect(() => {
     if (authReady && user) {
+      setOfflineQueue(loadOfflineQueue(user.uid));
+      setRestockSettings(loadRestockSettings(user.uid));
+      setRestockLogs(loadRestockLogs(user.uid));
+      checkIsSuperAdmin(user.uid, user.email, user.emailVerified).then(setIsSuperAdmin);
       loadWorkbook(user);
     } else if (authReady && !user) {
       setProfile(null);
@@ -255,8 +314,151 @@ function RetailErpApp() {
       setScratchCells([]);
       setStorefrontDraft(null);
       setOnlineOrders([]);
+      setOfflineQueue([]);
+      setRestockSettings(DEFAULT_RESTOCK_SETTINGS);
+      setRestockLogs([]);
+      setShowRestockReminders(false);
+      setIsSuperAdmin(false);
+      setOwnTenant(null);
+      telemetrySyncedRef.current = null;
     }
   }, [authReady, user, loadWorkbook]);
+
+  // Keep offline POS snapshot fresh as products/customers/accounts change
+  useEffect(() => {
+    if (!user || loadingData || !profile) return;
+    if (products.length === 0 && customers.length === 0 && accounts.length === 0) return;
+    saveOfflineSnapshot(user.uid, {
+      profile,
+      billTemplate,
+      products,
+      customers,
+      accounts,
+    });
+  }, [user, loadingData, profile, billTemplate, products, customers, accounts]);
+
+  // One-time-per-session lightweight SaaS tenant registration / usage telemetry sync
+  useEffect(() => {
+    if (!authReady || !user || loadingData || !profile) return;
+    if (telemetrySyncedRef.current === user.uid) return;
+    telemetrySyncedRef.current = user.uid;
+    syncOwnTenantTelemetry({
+      uid: user.uid,
+      shopName: profile.shopName,
+      ownerEmail: user.email ?? '',
+      storefrontSlug: storefrontDraft?.slug ?? '',
+      skuCount: products.length,
+      invoiceCount: new Set(sales.map((s) => s.invoiceNo)).size,
+    }).then((tn) => {
+      if (tn) setOwnTenant(tn);
+    });
+  }, [authReady, user, loadingData, profile, storefrontDraft?.slug, products.length, sales]);
+
+  const syncOfflineQueue = useCallback(async () => {
+    if (!user || syncingRef.current) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    const pending = loadOfflineQueue(user.uid);
+    if (pending.length === 0) {
+      setOfflineQueue([]);
+      return;
+    }
+    syncingRef.current = true;
+    setOfflineSyncing(true);
+    let syncedCount = 0;
+    try {
+      const productsById = new Map(products.map((p) => [p.id, p]));
+      const customersById = new Map(customers.map((c) => [c.id, c]));
+      const accountsById = new Map(accounts.map((a) => [a.id, a]));
+
+      for (const item of pending) {
+        try {
+          const linkedCustomer = item.linkedCustomerId
+            ? customersById.get(item.linkedCustomerId)
+            : item.linkedCustomerName
+            ? customers.find((c) => c.name === item.linkedCustomerName)
+            : undefined;
+          const linkedAccount = item.linkedAccountId
+            ? accountsById.get(item.linkedAccountId)
+            : undefined;
+          const accountDeposits = item.accountDeposits
+            ?.map((d) => {
+              const acc = accountsById.get(d.accountId);
+              return acc ? { account: acc, amount: d.amount } : null;
+            })
+            .filter((x): x is { account: Account; amount: number } => Boolean(x));
+
+          const res = await createMultiItemSale(user.uid, item.header, item.lines, {
+            productsById,
+            linkedCustomer,
+            linkedAccount,
+            accountDeposits,
+          });
+
+          // Reflect latest synced stock & balances in our local maps for subsequent queued bills
+          for (const [pid, delta] of Object.entries(res.stockDeltas)) {
+            const existingProd = productsById.get(pid);
+            if (existingProd) {
+              productsById.set(pid, {
+                ...existingProd,
+                stockQty: Math.max(0, Math.round((existingProd.stockQty - delta) * 100) / 100),
+              });
+            }
+          }
+          if (linkedCustomer && res.customerNextBalance !== undefined) {
+            customersById.set(linkedCustomer.id, {
+              ...linkedCustomer,
+              balanceDue: res.customerNextBalance,
+            });
+          }
+          if (res.accountNextBalances) {
+            for (const [accId, nextBal] of Object.entries(res.accountNextBalances)) {
+              const existingAcc = accountsById.get(accId);
+              if (existingAcc) accountsById.set(accId, { ...existingAcc, balance: nextBal });
+            }
+          }
+
+          const remaining = removeOfflineSale(user.uid, item.id);
+          setOfflineQueue(remaining);
+          // Replace optimistic offline rows with real synced rows
+          setSales((prev) => {
+            const withoutOptimistic = prev.filter((s) => !s.id.startsWith(`off_${item.id}_`));
+            return [...res.sales, ...withoutOptimistic];
+          });
+          syncedCount += 1;
+        } catch (err) {
+          if (isLikelyOfflineError(err)) {
+            break;
+          }
+          // Skip blocking queue on non-network validation errors
+          break;
+        }
+      }
+
+      if (syncedCount > 0) {
+        setProducts(Array.from(productsById.values()).sort((a, b) => a.sku.localeCompare(b.sku)));
+        setCustomers(Array.from(customersById.values()).sort((a, b) => a.name.localeCompare(b.name)));
+        setAccounts(Array.from(accountsById.values()).sort((a, b) => a.name.localeCompare(b.name)));
+        notify(`${syncedCount} वटा अफलाइन बिल सिंक भयो।`);
+      }
+    } finally {
+      syncingRef.current = false;
+      setOfflineSyncing(false);
+    }
+  }, [user, products, customers, accounts, notify]);
+
+  useEffect(() => {
+    if (!authReady || !user || loadingData) return;
+    const handleOnline = () => {
+      syncOfflineQueue();
+    };
+    window.addEventListener('online', handleOnline);
+    if (navigator.onLine && offlineQueue.length > 0) {
+      syncOfflineQueue();
+    }
+    return () => {
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [authReady, user, loadingData, offlineQueue.length, syncOfflineQueue]);
 
   // Live bounded listener for incoming storefront orders when slug is active
   const activeSfSlug = storefrontDraft?.slug || '';
@@ -303,6 +505,18 @@ function RetailErpApp() {
     [onlineOrders]
   );
 
+  const restockDueCount = useMemo(() => {
+    const groups = groupLowStockBySupplier(
+      products,
+      suppliers,
+      restockSettings.includeOutOfStockOnly
+    );
+    const today = todayIso();
+    return groups.filter((g) =>
+      isSupplierReminderDue(g.supplierName, restockSettings, restockLogs, today)
+    ).length;
+  }, [products, suppliers, restockSettings, restockLogs]);
+
   const sheetCounts: Partial<Record<SheetId, number>> = useMemo(
     () => ({
       inventory: products.length,
@@ -335,7 +549,7 @@ function RetailErpApp() {
   if (!authReady) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 text-xs text-slate-500">
-        Loading workspace...
+        कार्यक्षेत्र लोड हुँदैछ...
       </div>
     );
   }
@@ -394,36 +608,187 @@ function RetailErpApp() {
   const handleCreateMultiSale = async (
     header: MultiSaleHeaderInput,
     lines: MultiSaleLineInput[],
-    opts: { linkedCustomer?: Customer; linkedAccount?: Account }
+    opts: {
+      linkedCustomer?: Customer;
+      linkedAccount?: Account;
+      accountDeposits?: { account: Account; amount: number }[];
+      splitLegs?: SplitPaymentLeg[];
+    }
   ): Promise<Sale[]> => {
+    const applyOptimisticLocal = (queueId: string): Sale[] => {
+      const stockDeltas: Record<string, number> = {};
+      let grandTotal = 0;
+      const optimisticSales: Sale[] = lines.map((line, idx) => {
+        const subtotal = line.qty * line.unitPrice - line.discount;
+        const totalAmount = Math.max(0, Math.round((subtotal + line.taxAmount) * 100) / 100);
+        const grossProfit = Math.round((subtotal - line.qty * line.unitCost) * 100) / 100;
+        grandTotal += totalAmount;
+        if (line.productId && header.status !== 'Voided') {
+          stockDeltas[line.productId] = (stockDeltas[line.productId] ?? 0) + line.qty;
+        }
+        return {
+          id: `off_${queueId}_${idx}`,
+          ownerId: uid,
+          invoiceNo: header.invoiceNo,
+          date: header.date,
+          customerName: header.customerName,
+          productId: line.productId,
+          sku: line.sku,
+          productName: line.productName,
+          qty: line.qty,
+          unitPrice: line.unitPrice,
+          unitCost: line.unitCost,
+          discount: line.discount,
+          taxAmount: line.taxAmount,
+          totalAmount,
+          grossProfit,
+          paymentMethod: header.paymentMethod,
+          status: header.status,
+        };
+      });
+
+      setSales((prev) => [...optimisticSales, ...prev]);
+      if (Object.keys(stockDeltas).length > 0) {
+        setProducts((prev) =>
+          prev.map((p) =>
+            stockDeltas[p.id]
+              ? { ...p, stockQty: Math.max(0, Math.round((p.stockQty - stockDeltas[p.id]) * 100) / 100) }
+              : p
+          )
+        );
+      }
+      const paid = header.paidAmount ?? (header.status === 'Paid' ? grandTotal : 0);
+      const dueAdded = header.status === 'Voided' ? 0 : Math.max(0, Math.round((grandTotal - paid) * 100) / 100);
+      if (opts.linkedCustomer && dueAdded > 0) {
+        setCustomers((prev) =>
+          prev.map((c) =>
+            c.id === opts.linkedCustomer!.id
+              ? { ...c, balanceDue: Math.round((c.balanceDue + dueAdded) * 100) / 100 }
+              : c
+          )
+        );
+      }
+      if (opts.accountDeposits && opts.accountDeposits.length > 0) {
+        const depositMap: Record<string, number> = {};
+        for (const dep of opts.accountDeposits) {
+          depositMap[dep.account.id] = (depositMap[dep.account.id] ?? 0) + dep.amount;
+        }
+        setAccounts((prev) =>
+          prev.map((a) =>
+            depositMap[a.id] ? { ...a, balance: Math.round((a.balance + depositMap[a.id]) * 100) / 100 } : a
+          )
+        );
+      } else if (opts.linkedAccount && paid > 0) {
+        setAccounts((prev) =>
+          prev.map((a) =>
+            a.id === opts.linkedAccount!.id
+              ? { ...a, balance: Math.round((a.balance + paid) * 100) / 100 }
+              : a
+          )
+        );
+      }
+      return optimisticSales;
+    };
+
+    const queueLocally = (): Sale[] => {
+      const qId = makeSafeId('q');
+      const queued: OfflineQueuedSale = {
+        id: qId,
+        createdAt: new Date().toISOString(),
+        header,
+        lines,
+        linkedCustomerId: opts.linkedCustomer?.id,
+        linkedCustomerName: opts.linkedCustomer?.name,
+        linkedAccountId: opts.linkedAccount?.id,
+        accountDeposits: opts.accountDeposits?.map((d) => ({
+          accountId: d.account.id,
+          amount: d.amount,
+        })),
+        splitLegs: opts.splitLegs,
+      };
+      const nextQueue = enqueueOfflineSale(uid, queued);
+      setOfflineQueue(nextQueue);
+      const localSales = applyOptimisticLocal(qId);
+      notify(`अफलाइन बिल ${header.invoiceNo} सेभ भयो — इन्टरनेट आएपछि अटो-सिंक हुनेछ।`);
+      return localSales;
+    };
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return queueLocally();
+    }
+
     const productsById = new Map(products.map((p) => [p.id, p]));
-    const res = await createMultiItemSale(uid, header, lines, {
-      productsById,
-      linkedCustomer: opts.linkedCustomer,
-      linkedAccount: opts.linkedAccount,
-    });
-    setSales((prev) => [...res.sales, ...prev]);
-    if (Object.keys(res.stockDeltas).length > 0) {
-      setProducts((prev) =>
-        prev.map((p) =>
-          res.stockDeltas[p.id]
-            ? { ...p, stockQty: Math.max(0, Math.round((p.stockQty - res.stockDeltas[p.id]) * 100) / 100) }
-            : p
-        )
-      );
+    try {
+      const res = await createMultiItemSale(uid, header, lines, {
+        productsById,
+        linkedCustomer: opts.linkedCustomer,
+        linkedAccount: opts.linkedAccount,
+        accountDeposits: opts.accountDeposits,
+      });
+      setSales((prev) => [...res.sales, ...prev]);
+      if (Object.keys(res.stockDeltas).length > 0) {
+        setProducts((prev) =>
+          prev.map((p) =>
+            res.stockDeltas[p.id]
+              ? { ...p, stockQty: Math.max(0, Math.round((p.stockQty - res.stockDeltas[p.id]) * 100) / 100) }
+              : p
+          )
+        );
+      }
+      if (opts.linkedCustomer && res.customerNextBalance !== undefined) {
+        setCustomers((prev) =>
+          prev.map((c) => (c.id === opts.linkedCustomer!.id ? { ...c, balanceDue: res.customerNextBalance! } : c))
+        );
+      }
+      if (res.accountNextBalances && Object.keys(res.accountNextBalances).length > 0) {
+        setAccounts((prev) =>
+          prev.map((a) =>
+            res.accountNextBalances![a.id] !== undefined
+              ? { ...a, balance: res.accountNextBalances![a.id] }
+              : a
+          )
+        );
+      } else if (opts.linkedAccount && res.accountNextBalance !== undefined) {
+        setAccounts((prev) =>
+          prev.map((a) => (a.id === opts.linkedAccount!.id ? { ...a, balance: res.accountNextBalance! } : a))
+        );
+      }
+      notify(`बिल ${header.invoiceNo} सेभ भयो (${res.sales.length} सामान)।`);
+      return res.sales;
+    } catch (err) {
+      if (isLikelyOfflineError(err)) {
+        return queueLocally();
+      }
+      throw err;
     }
-    if (opts.linkedCustomer && res.customerNextBalance !== undefined) {
-      setCustomers((prev) =>
-        prev.map((c) => (c.id === opts.linkedCustomer!.id ? { ...c, balanceDue: res.customerNextBalance! } : c))
-      );
+  };
+
+  const handleQuickAddCustomer = async (input: {
+    name: string;
+    phone: string;
+    balanceDue?: number;
+  }): Promise<Customer> => {
+    const cleanInput = {
+      name: input.name.trim(),
+      phone: input.phone.trim(),
+      email: '',
+      balanceDue: Math.max(0, Number(input.balanceDue) || 0),
+      notes: '',
+    };
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      const localCustomer: Customer = {
+        id: makeSafeId('cus_off'),
+        ownerId: uid,
+        ...cleanInput,
+      };
+      setCustomers((prev) => [...prev, localCustomer].sort((a, b) => a.name.localeCompare(b.name)));
+      notify(`अफलाइन ग्राहक "${localCustomer.name}" थपियो।`);
+      return localCustomer;
     }
-    if (opts.linkedAccount && res.accountNextBalance !== undefined) {
-      setAccounts((prev) =>
-        prev.map((a) => (a.id === opts.linkedAccount!.id ? { ...a, balance: res.accountNextBalance! } : a))
-      );
-    }
-    notify(`Saved bill ${header.invoiceNo} (${res.sales.length} item${res.sales.length === 1 ? '' : 's'}).`);
-    return res.sales;
+    const created = await createCustomer(uid, cleanInput);
+    setCustomers((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
+    notify(`नयाँ ग्राहक "${created.name}" थपियो।`);
+    return created;
   };
 
   const handleUpdateSaleStatus = async (sale: Sale, status: SaleStatus, paymentMethod: PaymentMethod) => {
@@ -623,11 +988,60 @@ function RetailErpApp() {
       onSignOut={() => signOutUser()}
       activeCell={activeCell}
       sheetCounts={sheetCounts}
+      lowStockCount={metrics.lowStockCount + metrics.outOfStockCount}
+      outOfStockCount={metrics.outOfStockCount}
+      isSuperAdmin={isSuperAdmin}
+      subscriptionBanner={
+        !isSuperAdmin && ownTenant ? (() => {
+          const daysLeft = daysUntilIso(ownTenant.expiresAt);
+          if (ownTenant.status === 'Suspended') {
+            return (
+              <div className="no-print px-4 py-2 bg-red-600 text-white text-xs font-medium flex items-center justify-between gap-2">
+                <span>
+                  This shop subscription is currently suspended. Contact the platform administrator to reactivate.
+                </span>
+                <span className="font-mono text-[11px] opacity-90">{ownTenant.plan}</span>
+              </div>
+            );
+          }
+          if (ownTenant.status === 'Expired' || daysLeft < 0) {
+            return (
+              <div className="no-print px-4 py-2 bg-red-50 border-b border-red-200 text-red-800 text-xs font-medium flex items-center justify-between gap-2">
+                <span>
+                  Your {ownTenant.plan} subscription expired on {ownTenant.expiresAt}. Renew to keep full access.
+                </span>
+                <span className="font-mono text-[11px] font-semibold">EXPIRED</span>
+              </div>
+            );
+          }
+          if (daysLeft <= 3) {
+            return (
+              <div className="no-print px-4 py-2 bg-amber-50 border-b border-amber-200 text-amber-900 text-xs font-medium flex items-center justify-between gap-2">
+                <span>
+                  Your {ownTenant.plan} plan ends in {daysLeft} day{daysLeft === 1 ? '' : 's'} ({ownTenant.expiresAt}).
+                </span>
+                <span className="font-mono text-[11px] font-semibold">{ownTenant.status.toUpperCase()}</span>
+              </div>
+            );
+          }
+          return undefined;
+        })() : undefined
+      }
+      offlinePendingCount={offlineQueue.length}
+      offlineSyncing={offlineSyncing}
+      onSyncOfflineQueue={syncOfflineQueue}
     >
       {loadingData ? (
         <div className="flex-1 flex items-center justify-center bg-slate-50 text-xs text-slate-500">
-          Syncing retail workbook...
+          डेटा सिंक हुँदैछ...
         </div>
+      ) : activeSheet === 'saas-admin' && isSuperAdmin ? (
+        <SaasAdminPanel
+          currentUserUid={uid}
+          currentUserEmail={user.email}
+          onNotify={notify}
+          onOwnTenantChanged={setOwnTenant}
+        />
       ) : activeSheet === 'dashboard' ? (
         <DashboardView
           currency={currency}
@@ -639,6 +1053,8 @@ function RetailErpApp() {
           suppliers={suppliers}
           sampleSeeded={profile?.sampleSeeded ?? false}
           seeding={seeding}
+          restockDueCount={restockDueCount}
+          onOpenRestockReminders={() => setShowRestockReminders(true)}
           onSeedSample={handleSeedSample}
           onNavigate={setActiveSheet}
           onOpenNewSale={() => setShowNewSale(true)}
@@ -670,6 +1086,7 @@ function RetailErpApp() {
         />
       ) : activeSheet === 'pos' ? (
         <PosView
+          uid={uid}
           currency={currency}
           shopName={shopName}
           defaultTaxRate={profile?.taxRate ?? 13}
@@ -682,6 +1099,7 @@ function RetailErpApp() {
           billTemplate={billTemplate}
           nextInvoiceNo={nextInvoiceNo}
           onCreateMultiSale={handleCreateMultiSale}
+          onQuickAddCustomer={handleQuickAddCustomer}
         />
       ) : activeSheet === 'inventory' ? (
         <InventorySheet
@@ -745,6 +1163,8 @@ function RetailErpApp() {
           purchases={purchases}
           products={products}
           suppliers={suppliers}
+          restockDueCount={restockDueCount}
+          onOpenRestockReminders={() => setShowRestockReminders(true)}
           onAddPurchase={handleAddPurchase}
           onUpdatePurchaseStatus={handleUpdatePurchaseStatus}
           onDeletePurchase={handleDeletePurchase}
@@ -797,6 +1217,8 @@ function RetailErpApp() {
           currency={currency}
           suppliers={suppliers}
           products={products}
+          restockDueCount={restockDueCount}
+          onOpenRestockReminders={() => setShowRestockReminders(true)}
           onAdd={async (input) => {
             const s = await createSupplier(uid, input);
             setSuppliers((prev) => [...prev, s].sort((a, b) => a.name.localeCompare(b.name)));
@@ -1075,6 +1497,38 @@ function RetailErpApp() {
         />
       )}
 
+      {showRestockReminders && (
+        <RestockRemindersModal
+          shopName={shopName}
+          currency={currency}
+          products={products}
+          suppliers={suppliers}
+          existingPoCount={purchases.length}
+          settings={restockSettings}
+          logs={restockLogs}
+          onSaveSettings={(next) => {
+            setRestockSettings(next);
+            saveRestockSettings(uid, next);
+            notify('रिमाइन्डर नियम सेभ भयो।');
+          }}
+          onRecordLog={(entry) => {
+            setRestockLogs((prev) => {
+              const next = [entry, ...prev].slice(0, 100);
+              saveRestockLogs(uid, next);
+              return next;
+            });
+          }}
+          onClearLogs={() => {
+            setRestockLogs([]);
+            saveRestockLogs(uid, []);
+            notify('रिमाइन्डर इतिहास सफा भयो।');
+          }}
+          onCreatePurchaseOrder={handleAddPurchase}
+          onNotify={notify}
+          onClose={() => setShowRestockReminders(false)}
+        />
+      )}
+
       {toast && (
         <div
           role="status"
@@ -1097,14 +1551,18 @@ export default function App() {
   if (shopSlug) {
     return (
       <ErrorBoundary>
-        <PublicWebShop slug={shopSlug} />
+        <LanguageProvider>
+          <PublicWebShop slug={shopSlug} />
+        </LanguageProvider>
       </ErrorBoundary>
     );
   }
 
   return (
     <ErrorBoundary>
-      <RetailErpApp />
+      <LanguageProvider>
+        <RetailErpApp />
+      </LanguageProvider>
     </ErrorBoundary>
   );
 }

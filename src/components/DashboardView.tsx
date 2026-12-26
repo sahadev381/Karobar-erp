@@ -9,7 +9,7 @@ import {
   Tooltip,
   Cell,
 } from 'recharts';
-import { ArrowRight, Plus, Upload, Database } from 'lucide-react';
+import { ArrowRight, Plus, Upload, Database, MessageCircle } from 'lucide-react';
 import {
   CurrencyCode,
   Customer,
@@ -23,6 +23,7 @@ import {
   formatMoney,
   getExpiryStatus,
 } from '../types/erp';
+import { useLanguage } from '../context/LanguageContext';
 
 interface DashboardViewProps {
   currency: CurrencyCode;
@@ -34,6 +35,8 @@ interface DashboardViewProps {
   suppliers: Supplier[];
   sampleSeeded: boolean;
   seeding: boolean;
+  restockDueCount?: number;
+  onOpenRestockReminders?: () => void;
   onSeedSample: () => void;
   onNavigate: (sheet: SheetId) => void;
   onOpenNewSale: () => void;
@@ -41,6 +44,13 @@ interface DashboardViewProps {
 }
 
 const CHART_COLORS = ['#107c41', '#1f6feb', '#d97706', '#475569', '#0ea5e9', '#64748b'];
+
+const SALE_STATUS_LABELS: Record<string, string> = {
+  Paid: 'भुक्तानी',
+  Pending: 'बाँकी',
+  Partial: 'आंशिक',
+  Voided: 'रद्द',
+};
 
 export function DashboardView({
   currency,
@@ -52,15 +62,19 @@ export function DashboardView({
   suppliers,
   sampleSeeded,
   seeding,
+  restockDueCount = 0,
+  onOpenRestockReminders,
   onSeedSample,
   onNavigate,
   onOpenNewSale,
   onOpenImport,
 }: DashboardViewProps) {
+  const { t } = useLanguage();
   const metrics = useMemo(
     () => computeMetrics(products, sales, purchases, expenses, customers, suppliers),
     [products, sales, purchases, expenses, customers, suppliers]
   );
+  const totalAlertCount = metrics.lowStockCount + metrics.outOfStockCount;
 
   const isEmpty =
     products.length === 0 && sales.length === 0 && purchases.length === 0 && expenses.length === 0;
@@ -124,12 +138,17 @@ export function DashboardView({
     return (
       <div className="flex-1 overflow-auto p-6 lg:p-10 bg-slate-50">
         <div className="max-w-3xl mx-auto bg-white border border-slate-200 rounded-lg p-8 lg:p-10 mt-6">
-          <p className="text-xs font-medium text-[#107c41] mb-2">New Workbook Ready</p>
+          <p className="text-xs font-medium text-[#107c41] mb-2">
+            {t('नयाँ खातापुस्तिका तयार छ', 'New workbook ready')}
+          </p>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Start building your retail shop ledger
+            {t('तपाईंको पसलको खाता सुरु गर्नुहोस्', 'Start your shop ledger')}
           </h1>
           <p className="mt-2 text-sm text-slate-600 leading-relaxed max-w-xl">
-            Add products directly in the Inventory sheet, import your existing Excel (.xlsx or .csv) spreadsheet, or load a starter sample retail dataset with 10 linked records to explore the formulas and reports.
+            {t(
+              'स्टक (Inventory) पानामा सामान थप्नुहोस्, तपाईंको पुरानो Excel (.xlsx वा .csv) फाइल आयात गर्नुहोस्, वा रिपोर्ट र सूत्र बुझ्न नमुना डेटा लोड गर्नुहोस्।',
+              'Add items in Inventory, import an existing Excel (.xlsx or .csv) sheet, or load sample shop data to explore reports and live formulas.'
+            )}
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             {!sampleSeeded && (
@@ -140,7 +159,11 @@ export function DashboardView({
                 className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-60 rounded-md transition-colors"
               >
                 <Database className="w-4 h-4" />
-                <span>{seeding ? 'Loading sample data...' : 'Load Sample Retail Data'}</span>
+                <span>
+                  {seeding
+                    ? t('नमुना डेटा लोड हुँदै...', 'Loading sample data...')
+                    : t('नमुना पसल डेटा लोड गर्नुहोस्', 'Load sample shop data')}
+                </span>
               </button>
             )}
             <button
@@ -149,14 +172,14 @@ export function DashboardView({
               className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors"
             >
               <Upload className="w-4 h-4" />
-              <span>Import Excel (.xlsx / .csv)</span>
+              <span>{t('Excel आयात (.xlsx / .csv)', 'Import Excel (.xlsx / .csv)')}</span>
             </button>
             <button
               type="button"
               onClick={() => onNavigate('inventory')}
               className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 hover:text-slate-900 transition-colors"
             >
-              <span>Go to Inventory Sheet</span>
+              <span>{t('स्टक पानामा जानुहोस्', 'Go to Inventory')}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -175,12 +198,12 @@ export function DashboardView({
             onClick={() => onNavigate('sales')}
             className="p-5 text-left hover:bg-slate-50 active:bg-slate-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#107c41]"
           >
-            <p className="text-xs font-medium text-slate-500">Total Revenue</p>
+            <p className="text-xs font-medium text-slate-500">{t('कुल बिक्री', 'Total Sales')}</p>
             <p className="mt-1.5 text-xl sm:text-2xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
               {formatMoney(metrics.totalRevenue, currency)}
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              {metrics.activeSalesCount} active invoices · Margin{' '}
+              {metrics.activeSalesCount} {t('सक्रिय बिल', 'active bills')} · {t('मार्जिन', 'Margin')}{' '}
               <span className="font-mono tabular-nums text-slate-700">{metrics.grossMarginPct.toFixed(1)}%</span>
             </p>
           </button>
@@ -189,7 +212,7 @@ export function DashboardView({
             onClick={() => onNavigate('reports')}
             className="p-5 text-left hover:bg-slate-50 active:bg-slate-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#107c41]"
           >
-            <p className="text-xs font-medium text-slate-500">Net Profit</p>
+            <p className="text-xs font-medium text-slate-500">{t('खुद नाफा', 'Net Profit')}</p>
             <p
               className={`mt-1.5 text-xl sm:text-2xl font-bold tracking-tight font-mono tabular-nums ${
                 metrics.netProfit >= 0 ? 'text-[#107c41]' : 'text-red-700'
@@ -198,7 +221,8 @@ export function DashboardView({
               {formatMoney(metrics.netProfit, currency)}
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Gross {formatMoney(metrics.totalGrossProfit, currency)} − Exp {formatMoney(metrics.totalExpenses, currency)}
+              {t('कुल नाफा', 'Gross')} {formatMoney(metrics.totalGrossProfit, currency)} − {t('खर्च', 'Exp')}{' '}
+              {formatMoney(metrics.totalExpenses, currency)}
             </p>
           </button>
           <button
@@ -206,12 +230,12 @@ export function DashboardView({
             onClick={() => onNavigate('inventory')}
             className="p-5 text-left hover:bg-slate-50 active:bg-slate-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#107c41]"
           >
-            <p className="text-xs font-medium text-slate-500">Inventory Cost Value</p>
+            <p className="text-xs font-medium text-slate-500">{t('स्टक लागत मूल्य', 'Stock Cost Value')}</p>
             <p className="mt-1.5 text-xl sm:text-2xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
               {formatMoney(metrics.inventoryCostValue, currency)}
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              {metrics.skuCount} SKUs · {metrics.totalUnits.toLocaleString()} units on hand
+              {metrics.skuCount} SKU · {metrics.totalUnits.toLocaleString()} {t('थान मौज्दात', 'units on hand')}
             </p>
           </button>
           <button
@@ -219,7 +243,25 @@ export function DashboardView({
             onClick={() => onNavigate('inventory')}
             className="p-5 text-left hover:bg-slate-50 active:bg-slate-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#107c41]"
           >
-            <p className="text-xs font-medium text-slate-500">Stock Alerts</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-slate-500">{t('स्टक अलर्ट', 'Stock Alerts')}</p>
+              {totalAlertCount > 0 && (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-full text-[10.5px] font-mono font-bold tabular-nums ${
+                    metrics.outOfStockCount > 0
+                      ? 'bg-red-50 text-red-700 border border-red-200'
+                      : 'bg-amber-50 text-amber-700 border border-amber-200'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full motion-safe:animate-pulse ${
+                      metrics.outOfStockCount > 0 ? 'bg-red-500' : 'bg-amber-500'
+                    }`}
+                  />
+                  {totalAlertCount}
+                </span>
+              )}
+            </div>
             <p
               className={`mt-1.5 text-xl sm:text-2xl font-bold tracking-tight font-mono tabular-nums ${
                 metrics.outOfStockCount > 0
@@ -229,10 +271,10 @@ export function DashboardView({
                   : 'text-slate-900'
               }`}
             >
-              {metrics.lowStockCount + metrics.outOfStockCount}
+              {totalAlertCount}
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              {metrics.outOfStockCount} out of stock · {metrics.lowStockCount} low stock
+              {metrics.outOfStockCount} {t('सकिएको', 'out')} · {metrics.lowStockCount} {t('कम स्टक', 'low')}
             </p>
           </button>
         </section>
@@ -244,7 +286,7 @@ export function DashboardView({
             onClick={() => onNavigate('inventory')}
             className="px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 active:bg-slate-100 transition-colors text-left"
           >
-            <span className="text-slate-500">Retail Stock Value</span>
+            <span className="text-slate-500">{t('खुद्रा स्टक मूल्य', 'Retail Stock Value')}</span>
             <span className="font-mono tabular-nums font-semibold text-slate-900">
               {formatMoney(metrics.inventoryRetailValue, currency)}
             </span>
@@ -254,7 +296,7 @@ export function DashboardView({
             onClick={() => onNavigate('customers')}
             className="px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 active:bg-slate-100 transition-colors text-left"
           >
-            <span className="text-slate-500">Customer Receivables</span>
+            <span className="text-slate-500">{t('ग्राहकबाट लिनुपर्ने', 'Receivables')}</span>
             <span className="font-mono tabular-nums font-semibold text-slate-900">
               {formatMoney(metrics.receivables, currency)}
             </span>
@@ -264,7 +306,7 @@ export function DashboardView({
             onClick={() => onNavigate('suppliers')}
             className="px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 active:bg-slate-100 transition-colors text-left"
           >
-            <span className="text-slate-500">Supplier Payables</span>
+            <span className="text-slate-500">{t('आपूर्तिकर्तालाई दिनुपर्ने', 'Payables')}</span>
             <span className="font-mono tabular-nums font-semibold text-slate-900">
               {formatMoney(metrics.payables, currency)}
             </span>
@@ -273,26 +315,53 @@ export function DashboardView({
 
         {(expiryAlerts.expired.length > 0 || expiryAlerts.near.length > 0) && (
           <section className="px-4 py-3 bg-amber-50 border border-amber-200 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="text-amber-900">
-              <span className="font-semibold">Batch / Expiry Alert:</span>{' '}
-              {expiryAlerts.expired.length > 0 && (
-                <span className="text-red-700 font-semibold">
-                  {expiryAlerts.expired.length} expired
-                </span>
-              )}
-              {expiryAlerts.expired.length > 0 && expiryAlerts.near.length > 0 && ' · '}
-              {expiryAlerts.near.length > 0 && (
-                <span className="font-semibold">
-                  {expiryAlerts.near.length} expiring within 30 days
-                </span>
-              )}
+            <div className="text-amber-900 flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-amber-500 motion-safe:animate-pulse shrink-0" />
+              <span>
+                <span className="font-semibold">{t('ब्याच / म्याद अलर्ट:', 'Batch / Expiry Alert:')}</span>{' '}
+                {expiryAlerts.expired.length > 0 && (
+                  <span className="text-red-700 font-semibold">
+                    {expiryAlerts.expired.length} {t('म्याद सकिएको', 'expired')}
+                  </span>
+                )}
+                {expiryAlerts.expired.length > 0 && expiryAlerts.near.length > 0 && ' · '}
+                {expiryAlerts.near.length > 0 && (
+                  <span className="font-semibold">
+                    {expiryAlerts.near.length} {t('वटा ३० दिनभित्र सकिँदै', 'expiring within 30 days')}
+                  </span>
+                )}
+              </span>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('inventory')}
               className="text-xs font-semibold text-amber-900 hover:underline whitespace-nowrap"
             >
-              Review Inventory →
+              {t('स्टक हेर्नुहोस् →', 'View Inventory →')}
+            </button>
+          </section>
+        )}
+
+        {restockDueCount > 0 && onOpenRestockReminders && (
+          <section className="px-4 py-3 bg-[#e8f4ed] border border-[#b7dcc6] rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-[#0d5a2e]">
+              <MessageCircle className="w-4 h-4 text-[#107c41] shrink-0" />
+              <span>
+                <span className="font-semibold">{t('WhatsApp PO रिमाइन्डर बाँकी:', 'WhatsApp PO reminders ready:')}</span>{' '}
+                <span className="font-mono font-bold tabular-nums">{restockDueCount}</span>{' '}
+                {t(
+                  'आपूर्तिकर्तालाई कम स्टक सामानको अटो-अलर्ट पठाउन तयार छ।',
+                  'suppliers due for automated low-stock restock alerts.'
+                )}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenRestockReminders}
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md whitespace-nowrap"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              {t('रिमाइन्डर खोल्नुहोस्', 'Open Reminders')}
             </button>
           </section>
         )}
@@ -302,8 +371,8 @@ export function DashboardView({
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-5">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Sales, Gross Profit & Expenses</h2>
-                <p className="text-xs text-slate-500">Daily cash flow snapshot from active ledger sheets</p>
+                <h2 className="text-sm font-semibold text-slate-900">{t('बिक्री, कुल नाफा र खर्च', 'Sales, Gross Profit & Expenses')}</h2>
+                <p className="text-xs text-slate-500">{t('दैनिक नगद प्रवाहको संक्षिप्त विवरण', 'Recent daily cashflow snapshot')}</p>
               </div>
               <button
                 type="button"
@@ -311,12 +380,12 @@ export function DashboardView({
                 className="inline-flex items-center gap-1 text-xs font-medium text-[#107c41] hover:underline whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Record Sale
+                {t('नयाँ बिक्री', 'New Sale')}
               </button>
             </div>
             {dailySeries.length === 0 ? (
               <div className="h-60 flex items-center justify-center text-xs text-slate-400">
-                Record sales or expenses to populate the chart
+                {t('चार्ट हेर्न बिक्री वा खर्च प्रविष्ट गर्नुहोस्', 'Record sales or expenses to populate chart')}
               </div>
             ) : (
               <div className="h-60">
@@ -334,9 +403,9 @@ export function DashboardView({
                         fontFamily: 'IBM Plex Mono, monospace',
                       }}
                     />
-                    <Bar dataKey="revenue" name="Revenue" fill="#107c41" radius={[3, 3, 0, 0]} />
-                    <Bar dataKey="profit" name="Gross Profit" fill="#1f6feb" radius={[3, 3, 0, 0]} />
-                    <Bar dataKey="expenses" name="Expenses" fill="#d97706" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="revenue" name={t('बिक्री', 'Revenue')} fill="#107c41" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="profit" name={t('कुल नाफा', 'Gross Profit')} fill="#1f6feb" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="expenses" name={t('खर्च', 'Expenses')} fill="#d97706" radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -346,20 +415,20 @@ export function DashboardView({
           <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Inventory Value by Category</h2>
-                <p className="text-xs text-slate-500">Cost valuation across top product groups</p>
+                <h2 className="text-sm font-semibold text-slate-900">{t('श्रेणी अनुसार स्टक मूल्य', 'Stock Value by Category')}</h2>
+                <p className="text-xs text-slate-500">{t('मुख्य समूहहरूको लागत मूल्य विवरण', 'Cost value across top categories')}</p>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigate('inventory')}
                 className="text-xs font-medium text-[#107c41] hover:underline whitespace-nowrap shrink-0"
               >
-                View Sheet
+                {t('पाना हेर्नुहोस्', 'View Sheet')}
               </button>
             </div>
             {categoryStock.length === 0 ? (
               <div className="h-60 flex items-center justify-center text-xs text-slate-400">
-                Add inventory SKUs to view category valuation
+                {t('श्रेणी मूल्य हेर्न सामान थप्नुहोस्', 'Add items to view category valuation')}
               </div>
             ) : (
               <div className="h-60">
@@ -377,7 +446,7 @@ export function DashboardView({
                         fontFamily: 'IBM Plex Mono, monospace',
                       }}
                     />
-                    <Bar dataKey="value" name="Stock Value" radius={[0, 3, 3, 0]}>
+                    <Bar dataKey="value" name={t('स्टक मूल्य', 'Stock Value')} radius={[0, 3, 3, 0]}>
                       {categoryStock.map((entry, idx) => (
                         <Cell key={entry.name} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
                       ))}
@@ -392,47 +461,91 @@ export function DashboardView({
         {/* Tables Row */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Restock Watchlist</h2>
-              <button
-                type="button"
-                onClick={() => onNavigate('purchases')}
-                className="text-xs font-medium text-[#107c41] hover:underline whitespace-nowrap shrink-0"
-              >
-                Create PO
-              </button>
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <h2 className="text-sm font-semibold text-slate-900 truncate">
+                  {t('थप्नुपर्ने सामान (Restock)', 'Restock Watchlist')}
+                </h2>
+                {totalAlertCount > 0 && (
+                  <span
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10.5px] font-mono font-bold tabular-nums shrink-0 ${
+                      metrics.outOfStockCount > 0
+                        ? 'bg-red-50 text-red-700 border border-red-200'
+                        : 'bg-amber-50 text-amber-700 border border-amber-200'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full motion-safe:animate-pulse ${
+                        metrics.outOfStockCount > 0 ? 'bg-red-500' : 'bg-amber-500'
+                      }`}
+                    />
+                    {totalAlertCount}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-3 shrink-0">
+                {onOpenRestockReminders && lowStockItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onOpenRestockReminders}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#107c41] hover:underline whitespace-nowrap"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    WhatsApp PO
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('purchases')}
+                  className="text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline whitespace-nowrap"
+                >
+                  {t('खरिद आदेश', 'Purchases')}
+                </button>
+              </div>
             </div>
             {lowStockItems.length === 0 ? (
-              <div className="p-6 text-xs text-slate-500">All SKUs are above their reorder levels.</div>
+              <div className="p-6 text-xs text-slate-500">
+                {t('सबै सामान पर्याप्त मौज्दातमा छन्।', 'All items are well stocked.')}
+              </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-50 text-slate-500 border-b border-slate-200">
-                      <th className="px-4 py-2 text-left font-medium">SKU / Product</th>
-                      <th className="px-4 py-2 text-right font-medium">On Hand</th>
-                      <th className="px-4 py-2 text-right font-medium">Reorder</th>
+                      <th className="px-4 py-2 text-left font-medium">{t('SKU / सामान', 'SKU / Item')}</th>
+                      <th className="px-4 py-2 text-right font-medium">{t('मौज्दात', 'On Hand')}</th>
+                      <th className="px-4 py-2 text-right font-medium">{t('सीमा', 'Reorder')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
-                    {lowStockItems.map((item) => (
-                      <tr key={item.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-2.5">
-                          <div className="font-medium text-slate-900 truncate max-w-[180px]">{item.name}</div>
-                          <div className="font-mono text-[11px] text-slate-500">{item.sku}</div>
-                        </td>
-                        <td
-                          className={`px-4 py-2.5 text-right font-mono tabular-nums font-semibold ${
-                            item.stockQty <= 0 ? 'text-red-700' : 'text-amber-700'
-                          }`}
-                        >
-                          {item.stockQty} {item.unit}
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-500">
-                          {item.reorderLevel}
-                        </td>
-                      </tr>
-                    ))}
+                    {lowStockItems.map((item) => {
+                      const isOut = item.stockQty <= 0;
+                      return (
+                        <tr key={item.id} className="hover:bg-slate-50">
+                          <td className="px-4 py-2.5">
+                            <div className="font-medium text-slate-900 flex items-center gap-2 max-w-[190px]">
+                              <span
+                                className={`w-2 h-2 rounded-full shrink-0 motion-safe:animate-pulse ${
+                                  isOut ? 'bg-red-500' : 'bg-amber-500'
+                                }`}
+                              />
+                              <span className="truncate">{item.name}</span>
+                            </div>
+                            <div className="font-mono text-[11px] text-slate-500 pl-4">{item.sku}</div>
+                          </td>
+                          <td
+                            className={`px-4 py-2.5 text-right font-mono tabular-nums font-semibold whitespace-nowrap ${
+                              isOut ? 'text-red-700' : 'text-amber-700'
+                            }`}
+                          >
+                            {item.stockQty} {item.unit}
+                          </td>
+                          <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-500">
+                            {item.reorderLevel}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -441,27 +554,29 @@ export function DashboardView({
 
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Recent Sales Invoices</h2>
+              <h2 className="text-sm font-semibold text-slate-900">{t('पछिल्ला बिक्री बिलहरू', 'Recent Sales')}</h2>
               <button
                 type="button"
                 onClick={() => onNavigate('sales')}
                 className="text-xs font-medium text-[#107c41] hover:underline whitespace-nowrap shrink-0"
               >
-                Open Sales Sheet
+                {t('बिक्री पाना खोल्नुहोस्', 'Open Sales Sheet')}
               </button>
             </div>
             {recentSales.length === 0 ? (
-              <div className="p-6 text-xs text-slate-500">No invoices logged yet.</div>
+              <div className="p-6 text-xs text-slate-500">
+                {t('अहिलेसम्म कुनै बिक्री बिल छैन।', 'No sales invoices yet.')}
+              </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-50 text-slate-500 border-b border-slate-200">
-                      <th className="px-4 py-2 text-left font-medium">Invoice</th>
-                      <th className="px-4 py-2 text-left font-medium">Customer</th>
-                      <th className="px-4 py-2 text-left font-medium">Product</th>
-                      <th className="px-4 py-2 text-right font-medium">Total</th>
-                      <th className="px-4 py-2 text-right font-medium">Status</th>
+                      <th className="px-4 py-2 text-left font-medium">{t('बिल नं.', 'Invoice')}</th>
+                      <th className="px-4 py-2 text-left font-medium">{t('ग्राहक', 'Customer')}</th>
+                      <th className="px-4 py-2 text-left font-medium">{t('सामान', 'Item')}</th>
+                      <th className="px-4 py-2 text-right font-medium">{t('जम्मा', 'Total')}</th>
+                      <th className="px-4 py-2 text-right font-medium">{t('स्थिति', 'Status')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
@@ -487,7 +602,7 @@ export function DashboardView({
                               : 'text-amber-700'
                           }`}
                         >
-                          {s.status}
+                          {t(SALE_STATUS_LABELS[s.status] ?? s.status, s.status)}
                         </td>
                       </tr>
                     ))}
