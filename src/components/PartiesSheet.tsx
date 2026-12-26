@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BookOpen, Plus, Search, Download, X, MessageCircle, Lock, BellRing } from 'lucide-react';
+import { BookOpen, Plus, Search, Download, X, MessageCircle, Lock, BellRing, MessageSquareText } from 'lucide-react';
 import { CurrencyCode, Customer, PartyType, Product, Supplier, formatMoney } from '../types/erp';
 import { CustomerInput, SupplierInput } from '../lib/erpService';
 import { exportSheetFile } from '../lib/excelIO';
@@ -9,6 +9,8 @@ import { ActiveCellInfo, GridColumn, SpreadsheetGrid } from './SpreadsheetGrid';
 interface CustomersSheetProps {
   currency: CurrencyCode;
   customers: Customer[];
+  overdueSmsDueCount?: number;
+  onOpenSmsReminders?: () => void;
   onAdd: (input: CustomerInput) => Promise<void>;
   onUpdate: (id: string, patch: Partial<CustomerInput>) => Promise<void>;
   onDelete: (c: Customer) => Promise<void>;
@@ -19,6 +21,8 @@ interface CustomersSheetProps {
 export function CustomersSheet({
   currency,
   customers,
+  overdueSmsDueCount = 0,
+  onOpenSmsReminders,
   onAdd,
   onOpenLedger,
   onActiveCellChange,
@@ -101,7 +105,29 @@ export function CustomersSheet({
             हेर्ने मात्र
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenSmsReminders && (
+            <button
+              type="button"
+              onClick={onOpenSmsReminders}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md border transition-colors ${
+                overdueSmsDueCount > 0
+                  ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <MessageSquareText
+                className={`w-3.5 h-3.5 ${overdueSmsDueCount > 0 ? 'text-amber-700' : 'text-[#107c41]'}`}
+              />
+              <span>SMS रिमाइन्डर</span>
+              {overdueSmsDueCount > 0 && (
+                <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[11px] font-bold text-amber-800">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-600 motion-safe:animate-pulse" />
+                  {overdueSmsDueCount}
+                </span>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={() =>
@@ -132,17 +158,32 @@ export function CustomersSheet({
         rows={filtered}
         columns={columns}
         rowActions={
-          onOpenLedger
+          onOpenLedger || onOpenSmsReminders
             ? (row) => (
-                <button
-                  type="button"
-                  onClick={() => onOpenLedger('customer', row.id)}
-                  title="खाता / लेजर हेर्नुहोस्"
-                  aria-label="खाता हेर्नुहोस्"
-                  className="p-1.5 text-slate-400 hover:text-[#107c41] hover:bg-[#e8f4ed] rounded transition-colors"
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                </button>
+                <div className="inline-flex items-center gap-0.5">
+                  {onOpenSmsReminders && row.balanceDue > 0 && (
+                    <button
+                      type="button"
+                      onClick={onOpenSmsReminders}
+                      title="SparrowSMS / Twilio भुक्तानी रिमाइन्डर"
+                      aria-label="SMS रिमाइन्डर"
+                      className="p-1.5 text-amber-700 hover:bg-amber-50 rounded transition-colors"
+                    >
+                      <MessageSquareText className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  {onOpenLedger && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenLedger('customer', row.id)}
+                      title="खाता / लेजर हेर्नुहोस्"
+                      aria-label="खाता हेर्नुहोस्"
+                      className="p-1.5 text-slate-400 hover:text-[#107c41] hover:bg-[#e8f4ed] rounded transition-colors"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               )
             : undefined
         }

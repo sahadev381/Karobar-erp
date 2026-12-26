@@ -9,7 +9,7 @@ import {
   Tooltip,
   Cell,
 } from 'recharts';
-import { ArrowRight, Plus, Upload, Database, MessageCircle } from 'lucide-react';
+import { ArrowRight, Plus, Upload, Database, MessageCircle, MessageSquareText } from 'lucide-react';
 import {
   CurrencyCode,
   Customer,
@@ -36,7 +36,9 @@ interface DashboardViewProps {
   sampleSeeded: boolean;
   seeding: boolean;
   restockDueCount?: number;
+  overdueSmsDueCount?: number;
   onOpenRestockReminders?: () => void;
+  onOpenSmsReminders?: () => void;
   onSeedSample: () => void;
   onNavigate: (sheet: SheetId) => void;
   onOpenNewSale: () => void;
@@ -63,7 +65,9 @@ export function DashboardView({
   sampleSeeded,
   seeding,
   restockDueCount = 0,
+  overdueSmsDueCount = 0,
   onOpenRestockReminders,
+  onOpenSmsReminders,
   onSeedSample,
   onNavigate,
   onOpenNewSale,
@@ -362,6 +366,33 @@ export function DashboardView({
             >
               <MessageCircle className="w-3.5 h-3.5" />
               {t('रिमाइन्डर खोल्नुहोस्', 'Open Reminders')}
+            </button>
+          </section>
+        )}
+
+        {overdueSmsDueCount > 0 && onOpenSmsReminders && (
+          <section className="px-4 py-3 bg-amber-50 border border-amber-200 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-amber-900">
+              <span className="w-2 h-2 rounded-full bg-amber-500 motion-safe:animate-pulse shrink-0" />
+              <MessageSquareText className="w-4 h-4 text-amber-700 shrink-0" />
+              <span>
+                <span className="font-semibold">
+                  {t('उधारो SMS रिमाइन्डर तयार:', 'Overdue Khata SMS ready:')}
+                </span>{' '}
+                <span className="font-mono font-bold tabular-nums">{overdueSmsDueCount}</span>{' '}
+                {t(
+                  'ग्राहकलाई SparrowSMS / Twilio बाट भुक्तानी रिमाइन्डर पठाउन तयार छ।',
+                  'customers qualify for automated SparrowSMS / Twilio payment reminders.'
+                )}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenSmsReminders}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-md whitespace-nowrap"
+            >
+              <MessageSquareText className="w-3.5 h-3.5" />
+              {t('SMS पठाउनुहोस्', 'Open SMS Triggers')}
             </button>
           </section>
         )}

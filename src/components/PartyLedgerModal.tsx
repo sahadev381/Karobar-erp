@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { X, Printer, ArrowDownLeft, ArrowUpRight, MessageSquare, Copy, Check } from 'lucide-react';
+import { X, Printer, ArrowDownLeft, ArrowUpRight, MessageSquare, Copy, Check, Send } from 'lucide-react';
 import {
   CurrencyCode,
   Customer,
@@ -11,8 +11,15 @@ import {
   SalesReturn,
   Supplier,
   formatMoney,
+  todayIso,
 } from '../types/erp';
 import { formatDisplayDate } from '../lib/nepaliDate';
+import {
+  CreateSmsLogInput,
+  SmsProviderPref,
+  dispatchSmsReminders,
+  isValidSmsPhone,
+} from '../lib/smsReminders';
 
 interface LedgerRow {
   id: string;
@@ -35,6 +42,9 @@ interface PartyLedgerModalProps {
   purchases: Purchase[];
   payments: Payment[];
   salesReturns?: SalesReturn[];
+  smsProviderPref?: SmsProviderPref;
+  onRecordSmsLog?: (entry: CreateSmsLogInput) => Promise<void>;
+  onNotify?: (msg: string) => void;
   onRecordPayment: (type: 'in' | 'out', partyType: PartyType, partyId: string, partyName: string) => void;
   onClose: () => void;
 }
@@ -58,25 +68,34 @@ export function PartyLedgerModal({
   purchases,
   payments,
   salesReturns = [],
+  smsProviderPref = 'auto',
+  onRecordSmsLog,
+  onNotify,
   onRecordPayment,
   onClose,
 }: PartyLedgerModalProps) {
   const [lang, setLang] = useState<'ne' | 'en'>('ne');
   const [copied, setCopied] = useState(false);
+  const [sendingSms, setSendingSms] = useState(false);
+  const [smsStatusText, setSmsStatusText] = useState<string | null>(null);
 
   const party = partyType === 'customer' ? customer : supplier;
-  if (!party) return null;
+  const partyId = party?.id ?? '';
+  const partyName = party?.name ?? '';
 
   const dueAmount =
     partyType === 'customer' ? (customer?.balanceDue ?? 0) : (supplier?.balanceOwed ?? 0);
 
   const { rows, totalDebit, totalCredit } = useMemo(() => {
+    if (!partyId && !partyName) {
+      return { rows: [] as LedgerRow[], totalDebit: 0, totalCredit: 0 };
+    }
     const events: Omit<LedgerRow, 'balance'>[] = [];
     if (partyType === 'customer') {
       // Group sales by invoiceNo for cleaner statement lines
       const byInv = new Map<string, { date: string; total: number; count: number; status: string }>();
       for (const s of sales) {
-        if (s.customerName !== party.name || s.status === 'Voided') continue;
+        if (s.customerName !== partyName || s.status === 'Voided') continue;
         const prev = byInv.get(s.invoiceNo);
         if (prev) {
           prev.total += s.totalAmount;
@@ -96,7 +115,7 @@ export function PartyLedgerModal({
         });
       }
       for (const p of payments) {
-        if (p.partyType === 'customer' && (p.partyId === party.id || p.partyName === party.name)) {
+        if (p.partyType === 'customer' && (p.partyId === partyId || p.partyName === partyName)) {
           events.push({
             id: p.id,
             date: p.date,
@@ -108,7 +127,7 @@ export function PartyLedgerModal({
         }
       }
       for (const r of salesReturns) {
-        if (r.customerId === party.id || r.customerName === party.name) {
+        if (r.customerId === partyId || r.customerName === partyName) {
           events.push({
             id: `ret_${r.id}`,
             date: r.date,
@@ -121,7 +140,7 @@ export function PartyLedgerModal({
       }
     } else {
       for (const po of purchases) {
-        if (po.supplierName !== party.name || po.status === 'Cancelled') continue;
+        if (po.supplierName !== partyName || po.status === 'Cancelled') continue;
         events.push({
           id: po.id,
           date: po.date,
@@ -132,7 +151,7 @@ export function PartyLedgerModal({
         });
       }
       for (const p of payments) {
-        if (p.partyType === 'supplier' && (p.partyId === party.id || p.partyName === party.name)) {
+        if (p.partyType === 'supplier' && (p.partyId === partyId || p.partyName === partyName)) {
           events.push({
             id: p.id,
             date: p.date,
@@ -158,7 +177,9 @@ export function PartyLedgerModal({
     });
 
     return { rows: withBalance, totalDebit: sumD, totalCredit: sumC };
-  }, [partyType, party.id, party.name, sales, purchases, payments, salesReturns]);
+  }, [partyType, partyId, partyName, sales, purchases, payments, salesReturns]);
+
+  if (!party) return null;
 
   const reminderMessage =
     lang === 'ne'
@@ -180,6 +201,63 @@ export function PartyLedgerModal({
       setTimeout(() => setCopied(false), 1800);
     } catch {
       // Ignore clipboard failures in restricted iframes
+    }
+  };
+
+  const canDirectSms = partyType === 'customer' && dueAmount > 0 && isValidSmsPhone(party.phone);
+
+  const handleSendGatewaySms = async () => {
+    if (!canDirectSms) return;
+    setSendingSms(true);
+    setSmsStatusText(null);
+    try {
+      const res = await dispatchSmsReminders({
+        provider: smsProviderPref,
+        recipients: [
+          {
+            customerId: party.id,
+            customerName: party.name,
+            phone: party.phone,
+            message: reminderMessage,
+            amountDue: dueAmount,
+          },
+        ],
+      });
+      const r = res.results[0];
+      if (onRecordSmsLog) {
+        await onRecordSmsLog({
+          customerId: party.id,
+          customerName: party.name,
+          phone: r?.phone || party.phone,
+          amountDue: dueAmount,
+          daysOverdue: 0,
+          sentDateAd: todayIso(),
+          provider: r?.provider || 'none',
+          status: r?.status || 'failed',
+          providerRef: r?.providerRef || '',
+          error: r?.error || '',
+          messagePreview: reminderMessage,
+        });
+      }
+      if (!res.configured) {
+        const msg = r?.error || 'Configure SparrowSMS or Twilio in server Secrets to send live SMS.';
+        setSmsStatusText(msg);
+        onNotify?.(msg);
+      } else if (res.sentCount > 0) {
+        const msg = `SMS sent via ${r?.provider === 'sparrow' ? 'SparrowSMS' : 'Twilio'}.`;
+        setSmsStatusText(msg);
+        onNotify?.(msg);
+      } else {
+        const msg = r?.error || 'SMS delivery failed.';
+        setSmsStatusText(msg);
+        onNotify?.(msg);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'SMS request failed.';
+      setSmsStatusText(msg);
+      onNotify?.(msg);
+    } finally {
+      setSendingSms(false);
     }
   };
 
@@ -265,6 +343,17 @@ export function PartyLedgerModal({
               </div>
               <p className="text-xs text-slate-700 leading-relaxed">{reminderMessage}</p>
               <div className="flex flex-wrap items-center gap-2">
+                {canDirectSms && (
+                  <button
+                    type="button"
+                    disabled={sendingSms}
+                    onClick={handleSendGatewaySms}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-md"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    {sendingSms ? 'Sending...' : 'SparrowSMS / Twilio'}
+                  </button>
+                )}
                 <a
                   href={waHref}
                   target="_blank"
@@ -288,6 +377,9 @@ export function PartyLedgerModal({
                   {copied ? 'Copied' : 'Copy'}
                 </button>
               </div>
+              {smsStatusText && (
+                <p className="text-[11px] font-medium text-slate-700">{smsStatusText}</p>
+              )}
             </div>
           )}
 

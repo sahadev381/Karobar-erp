@@ -133,10 +133,24 @@ import { StaffRolesSheet } from './components/StaffRolesSheet';
 import { ExcelImportModal } from './components/ExcelImportModal';
 import { SettingsModal } from './components/SettingsModal';
 import { RestockRemindersModal } from './components/RestockRemindersModal';
+import { SmsRemindersModal } from './components/SmsRemindersModal';
 import { SaasAdminPanel } from './components/SaasAdminPanel';
 import { LanguageProvider } from './context/LanguageContext';
 import { SaasTenant, daysUntilIso } from './types/saas';
 import { checkIsSuperAdmin, syncOwnTenantTelemetry } from './lib/saasService';
+import {
+  CreateSmsLogInput,
+  DEFAULT_SMS_SETTINGS,
+  SmsReminderLog,
+  SmsReminderSettings,
+  clearAllSmsLogs,
+  computeOverdueCustomers,
+  deleteSmsLog,
+  fetchSmsLogs,
+  fetchSmsSettings,
+  recordSmsLogs,
+  saveSmsSettings,
+} from './lib/smsReminders';
 import {
   OnlineOrder,
   OnlineOrderStatus,
@@ -223,10 +237,14 @@ function RetailErpApp() {
   const [showRestockReminders, setShowRestockReminders] = useState(false);
   const [restockSettings, setRestockSettings] = useState<RestockReminderSettings>(DEFAULT_RESTOCK_SETTINGS);
   const [restockLogs, setRestockLogs] = useState<RestockReminderLog[]>([]);
+  const [showSmsReminders, setShowSmsReminders] = useState(false);
+  const [smsSettings, setSmsSettings] = useState<SmsReminderSettings>(DEFAULT_SMS_SETTINGS);
+  const [smsLogs, setSmsLogs] = useState<SmsReminderLog[]>([]);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [ownTenant, setOwnTenant] = useState<SaasTenant | null>(null);
   const syncingRef = useRef(false);
   const telemetrySyncedRef = useRef<string | null>(null);
+  const smsPromptedRef = useRef<string | null>(null);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -248,9 +266,11 @@ function RetailErpApp() {
     try {
       const shop = await ensureShopProfile(u.uid, u.displayName);
       setProfile(shop);
-      const [data, savedBill] = await Promise.all([
+      const [data, savedBill, savedSmsSettings, savedSmsLogs] = await Promise.all([
         fetchAllWorkbookData(u.uid),
         fetchBillTemplate(u.uid, shop.shopName),
+        fetchSmsSettings(u.uid).catch(() => DEFAULT_SMS_SETTINGS),
+        fetchSmsLogs(u.uid).catch(() => [] as SmsReminderLog[]),
       ]);
       const savedDraft = await fetchStorefrontDraft(u.uid, shop.shopName, savedBill);
       setProducts(data.products);
@@ -267,6 +287,8 @@ function RetailErpApp() {
       setScratchCells(data.scratchCells);
       setBillTemplate(savedBill);
       setStorefrontDraft(savedDraft);
+      setSmsSettings(savedSmsSettings);
+      setSmsLogs(savedSmsLogs);
       saveOfflineSnapshot(u.uid, {
         profile: shop,
         billTemplate: savedBill,
@@ -318,9 +340,13 @@ function RetailErpApp() {
       setRestockSettings(DEFAULT_RESTOCK_SETTINGS);
       setRestockLogs([]);
       setShowRestockReminders(false);
+      setSmsSettings(DEFAULT_SMS_SETTINGS);
+      setSmsLogs([]);
+      setShowSmsReminders(false);
       setIsSuperAdmin(false);
       setOwnTenant(null);
       telemetrySyncedRef.current = null;
+      smsPromptedRef.current = null;
     }
   }, [authReady, user, loadWorkbook]);
 
@@ -516,6 +542,21 @@ function RetailErpApp() {
       isSupplierReminderDue(g.supplierName, restockSettings, restockLogs, today)
     ).length;
   }, [products, suppliers, restockSettings, restockLogs]);
+
+  const overdueSmsDueCount = useMemo(() => {
+    const items = computeOverdueCustomers(customers, sales, smsLogs, smsSettings, todayIso());
+    return items.filter((it) => it.isEligibleNow).length;
+  }, [customers, sales, smsLogs, smsSettings]);
+
+  // One-time-per-session toast when eligible overdue khata SMS reminders exist
+  useEffect(() => {
+    if (!authReady || !user || loadingData) return;
+    if (!smsSettings.enabled || !smsSettings.autoPromptOnOpen) return;
+    if (overdueSmsDueCount <= 0) return;
+    if (smsPromptedRef.current === user.uid) return;
+    smsPromptedRef.current = user.uid;
+    notify(`${overdueSmsDueCount} ग्राहकलाई उधारो SMS रिमाइन्डर पठाउन तयार छ।`);
+  }, [authReady, user, loadingData, smsSettings.enabled, smsSettings.autoPromptOnOpen, overdueSmsDueCount, notify]);
 
   const sheetCounts: Partial<Record<SheetId, number>> = useMemo(
     () => ({
@@ -1054,7 +1095,9 @@ function RetailErpApp() {
           sampleSeeded={profile?.sampleSeeded ?? false}
           seeding={seeding}
           restockDueCount={restockDueCount}
+          overdueSmsDueCount={overdueSmsDueCount}
           onOpenRestockReminders={() => setShowRestockReminders(true)}
+          onOpenSmsReminders={() => setShowSmsReminders(true)}
           onSeedSample={handleSeedSample}
           onNavigate={setActiveSheet}
           onOpenNewSale={() => setShowNewSale(true)}
@@ -1194,6 +1237,8 @@ function RetailErpApp() {
         <CustomersSheet
           currency={currency}
           customers={customers}
+          overdueSmsDueCount={overdueSmsDueCount}
+          onOpenSmsReminders={() => setShowSmsReminders(true)}
           onAdd={async (input) => {
             const c = await createCustomer(uid, input);
             setCustomers((prev) => [...prev, c].sort((a, b) => a.name.localeCompare(b.name)));
@@ -1447,6 +1492,12 @@ function RetailErpApp() {
           purchases={purchases}
           payments={payments}
           salesReturns={salesReturns}
+          smsProviderPref={smsSettings.provider}
+          onRecordSmsLog={async (entry: CreateSmsLogInput) => {
+            const added = await recordSmsLogs(uid, [entry]);
+            setSmsLogs((prev) => [...added, ...prev].slice(0, 150));
+          }}
+          onNotify={notify}
           onRecordPayment={(type, partyType, partyId, partyName) =>
             setPaymentModal({ type, partyType, partyId, partyName })
           }
@@ -1526,6 +1577,40 @@ function RetailErpApp() {
           onCreatePurchaseOrder={handleAddPurchase}
           onNotify={notify}
           onClose={() => setShowRestockReminders(false)}
+        />
+      )}
+
+      {showSmsReminders && (
+        <SmsRemindersModal
+          shopName={shopName}
+          currency={currency}
+          customers={customers}
+          sales={sales}
+          settings={smsSettings}
+          logs={smsLogs}
+          onSaveSettings={async (next) => {
+            const saved = await saveSmsSettings(uid, next);
+            setSmsSettings(saved);
+          }}
+          onRecordLogs={async (entries) => {
+            const added = await recordSmsLogs(uid, entries);
+            setSmsLogs((prev) => [...added, ...prev].slice(0, 150));
+          }}
+          onDeleteLog={async (logId) => {
+            await deleteSmsLog(uid, logId);
+            setSmsLogs((prev) => prev.filter((l) => l.id !== logId));
+            notify('SMS इतिहास हटाइयो।');
+          }}
+          onClearLogs={async () => {
+            await clearAllSmsLogs(
+              uid,
+              smsLogs.map((l) => l.id)
+            );
+            setSmsLogs([]);
+            notify('SMS इतिहास सफा भयो।');
+          }}
+          onNotify={notify}
+          onClose={() => setShowSmsReminders(false)}
         />
       )}
 

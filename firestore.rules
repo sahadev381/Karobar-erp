@@ -502,6 +502,43 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidSmsReminderSettings(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.enabled is bool
+        && data.provider in ['auto', 'sparrow', 'twilio']
+        && isNonNegNumber(data.overdueThresholdDays, 365)
+        && isNonNegNumber(data.minBalanceDue, 10000000)
+        && isFiniteNumber(data.cooldownDays, 1, 90)
+        && data.autoPromptOnOpen is bool
+        && data.language in ['roman_ne', 'ne', 'en']
+        && data.paymentNote is string && data.paymentNote.size() <= 120
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSmsReminderLog(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.customerId is string && data.customerId.size() <= 128
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+        && data.phone is string && data.phone.size() <= 30
+        && isNonNegNumber(data.amountDue, 100000000)
+        && isNonNegNumber(data.daysOverdue, 3650)
+        && isValidDateString(data.sentDateAd)
+        && data.provider in ['sparrow', 'twilio', 'manual_sms', 'whatsapp', 'none']
+        && data.status in ['sent', 'failed', 'unconfigured', 'manual']
+        && data.providerRef is string && data.providerRef.size() <= 80
+        && data.error is string && data.error.size() <= 200
+        && data.messagePreview is string && data.messagePreview.size() >= 1 && data.messagePreview.size() <= 480
+        && data.createdAt is timestamp;
+    }
+
     // ---- Parent Shop Profile ----
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -741,6 +778,17 @@ service cloud.firestore {
                 'productDescriptions', 'lastSyncedCount', 'updatedAt'
               ])
               && isValidStorefrontDraft(incoming(), userId))
+            ||
+            (settingId == 'smsReminderSettings'
+              && incoming().keys().hasAll([
+                'ownerId', 'enabled', 'provider', 'overdueThresholdDays', 'minBalanceDue',
+                'cooldownDays', 'autoPromptOnOpen', 'language', 'paymentNote', 'updatedAt'
+              ])
+              && incoming().keys().hasOnly([
+                'ownerId', 'enabled', 'provider', 'overdueThresholdDays', 'minBalanceDue',
+                'cooldownDays', 'autoPromptOnOpen', 'language', 'paymentNote', 'updatedAt'
+              ])
+              && isValidSmsReminderSettings(incoming(), userId))
           );
         allow update: if isValidId(userId) && isValidId(settingId)
           && isOwner(userId)
@@ -765,6 +813,13 @@ service cloud.firestore {
                 'whatsappNumber', 'deliveryFee', 'freeDeliveryAbove', 'deliveryAreas',
                 'paymentConfig', 'blocks', 'hiddenProductIds', 'featuredProductIds',
                 'productDescriptions', 'lastSyncedCount', 'updatedAt'
+              ]))
+            ||
+            (settingId == 'smsReminderSettings'
+              && isValidSmsReminderSettings(incoming(), userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'enabled', 'provider', 'overdueThresholdDays', 'minBalanceDue',
+                'cooldownDays', 'autoPromptOnOpen', 'language', 'paymentNote', 'updatedAt'
               ]))
           );
         allow delete: if false;
@@ -870,6 +925,27 @@ service cloud.firestore {
           && hasShopProfile(userId);
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(returnId) && isOwner(userId) && hasShopProfile(userId);
+      }
+
+      // ---- SMS Payment Reminder Delivery Logs (Immutable Audit Trail) ----
+      match /smsLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(logId)
+          && isOwner(userId)
+          && incoming().keys().hasAll([
+            'ownerId', 'customerId', 'customerName', 'phone', 'amountDue', 'daysOverdue',
+            'sentDateAd', 'provider', 'status', 'providerRef', 'error', 'messagePreview', 'createdAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'customerId', 'customerName', 'phone', 'amountDue', 'daysOverdue',
+            'sentDateAd', 'provider', 'status', 'providerRef', 'error', 'messagePreview', 'createdAt'
+          ])
+          && isValidSmsReminderLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && hasShopProfile(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId) && hasShopProfile(userId);
       }
     }
 
