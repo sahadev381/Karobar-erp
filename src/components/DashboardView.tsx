@@ -169,22 +169,29 @@ export function DashboardView({
     <div className="flex-1 overflow-auto bg-slate-50 p-5 lg:p-6">
       <div className="max-w-[1400px] mx-auto space-y-6">
         {/* KPI Strip */}
-        <section className="grid grid-cols-2 lg:grid-cols-4 bg-white border border-slate-200 rounded-lg divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
-          <div className="p-5">
+        <section className="grid grid-cols-2 lg:grid-cols-4 bg-white border border-slate-200 rounded-lg divide-y lg:divide-y-0 lg:divide-x divide-slate-200 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => onNavigate('sales')}
+            className="p-5 text-left hover:bg-slate-50 active:bg-slate-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#107c41]"
+          >
             <p className="text-xs font-medium text-slate-500">Total Revenue</p>
-            <p className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
+            <p className="mt-1.5 text-xl sm:text-2xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
               {formatMoney(metrics.totalRevenue, currency)}
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              {metrics.activeSalesCount} active invoices · Gross margin{' '}
+              {metrics.activeSalesCount} active invoices · Margin{' '}
               <span className="font-mono tabular-nums text-slate-700">{metrics.grossMarginPct.toFixed(1)}%</span>
             </p>
-          </div>
-
-          <div className="p-5">
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('reports')}
+            className="p-5 text-left hover:bg-slate-50 active:bg-slate-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#107c41]"
+          >
             <p className="text-xs font-medium text-slate-500">Net Profit</p>
             <p
-              className={`mt-1.5 text-2xl font-bold tracking-tight font-mono tabular-nums ${
+              className={`mt-1.5 text-xl sm:text-2xl font-bold tracking-tight font-mono tabular-nums ${
                 metrics.netProfit >= 0 ? 'text-[#107c41]' : 'text-red-700'
               }`}
             >
@@ -193,22 +200,28 @@ export function DashboardView({
             <p className="mt-1 text-xs text-slate-500">
               Gross {formatMoney(metrics.totalGrossProfit, currency)} − Exp {formatMoney(metrics.totalExpenses, currency)}
             </p>
-          </div>
-
-          <div className="p-5">
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('inventory')}
+            className="p-5 text-left hover:bg-slate-50 active:bg-slate-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#107c41]"
+          >
             <p className="text-xs font-medium text-slate-500">Inventory Cost Value</p>
-            <p className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
+            <p className="mt-1.5 text-xl sm:text-2xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
               {formatMoney(metrics.inventoryCostValue, currency)}
             </p>
             <p className="mt-1 text-xs text-slate-500">
               {metrics.skuCount} SKUs · {metrics.totalUnits.toLocaleString()} units on hand
             </p>
-          </div>
-
-          <div className="p-5">
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('inventory')}
+            className="p-5 text-left hover:bg-slate-50 active:bg-slate-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#107c41]"
+          >
             <p className="text-xs font-medium text-slate-500">Stock Alerts</p>
             <p
-              className={`mt-1.5 text-2xl font-bold tracking-tight font-mono tabular-nums ${
+              className={`mt-1.5 text-xl sm:text-2xl font-bold tracking-tight font-mono tabular-nums ${
                 metrics.outOfStockCount > 0
                   ? 'text-red-700'
                   : metrics.lowStockCount > 0
@@ -221,29 +234,41 @@ export function DashboardView({
             <p className="mt-1 text-xs text-slate-500">
               {metrics.outOfStockCount} out of stock · {metrics.lowStockCount} low stock
             </p>
-          </div>
+          </button>
         </section>
 
         {/* Secondary Financial Row */}
-        <section className="grid grid-cols-1 md:grid-cols-3 bg-white border border-slate-200 rounded-lg divide-y md:divide-y-0 md:divide-x divide-slate-200 text-sm">
-          <div className="px-5 py-3.5 flex items-center justify-between">
+        <section className="grid grid-cols-1 md:grid-cols-3 bg-white border border-slate-200 rounded-lg divide-y md:divide-y-0 md:divide-x divide-slate-200 text-sm overflow-hidden">
+          <button
+            type="button"
+            onClick={() => onNavigate('inventory')}
+            className="px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 active:bg-slate-100 transition-colors text-left"
+          >
             <span className="text-slate-500">Retail Stock Value</span>
             <span className="font-mono tabular-nums font-semibold text-slate-900">
               {formatMoney(metrics.inventoryRetailValue, currency)}
             </span>
-          </div>
-          <div className="px-5 py-3.5 flex items-center justify-between">
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('customers')}
+            className="px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 active:bg-slate-100 transition-colors text-left"
+          >
             <span className="text-slate-500">Customer Receivables</span>
             <span className="font-mono tabular-nums font-semibold text-slate-900">
               {formatMoney(metrics.receivables, currency)}
             </span>
-          </div>
-          <div className="px-5 py-3.5 flex items-center justify-between">
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('suppliers')}
+            className="px-5 py-3.5 flex items-center justify-between hover:bg-slate-50 active:bg-slate-100 transition-colors text-left"
+          >
             <span className="text-slate-500">Supplier Payables</span>
             <span className="font-mono tabular-nums font-semibold text-slate-900">
               {formatMoney(metrics.payables, currency)}
             </span>
-          </div>
+          </button>
         </section>
 
         {(expiryAlerts.expired.length > 0 || expiryAlerts.near.length > 0) && (

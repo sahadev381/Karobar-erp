@@ -24,6 +24,8 @@ export type SheetId =
   | 'sales'
   | 'estimates'
   | 'bill-designer'
+  | 'storefront'
+  | 'online-orders'
   | 'inventory'
   | 'purchases'
   | 'customers'
@@ -55,14 +57,16 @@ export const STAFF_ROLES: StaffRole[] = ['Owner', 'Manager', 'Cashier', 'Stock K
 export const ROLE_ALLOWED_SHEETS: Record<StaffRole, SheetId[]> = {
   Owner: [
     'dashboard', 'daybook', 'reports', 'pos', 'sales', 'estimates', 'bill-designer',
+    'storefront', 'online-orders',
     'inventory', 'purchases', 'customers', 'suppliers', 'payments', 'accounts',
     'expenses', 'formulas', 'staff',
   ],
   Manager: [
     'dashboard', 'daybook', 'reports', 'pos', 'sales', 'estimates', 'bill-designer',
+    'storefront', 'online-orders',
     'inventory', 'purchases', 'customers', 'suppliers', 'payments', 'accounts', 'expenses',
   ],
-  Cashier: ['pos', 'sales', 'estimates', 'customers', 'payments', 'daybook'],
+  Cashier: ['pos', 'sales', 'estimates', 'online-orders', 'customers', 'payments', 'daybook'],
   'Stock Keeper': ['dashboard', 'inventory', 'purchases', 'suppliers'],
 };
 

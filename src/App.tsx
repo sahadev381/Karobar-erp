@@ -103,10 +103,27 @@ import { PaymentsSheet, RecordPaymentModal } from './components/PaymentsSheet';
 import { AccountsSheet } from './components/AccountsSheet';
 import { PartyLedgerModal } from './components/PartyLedgerModal';
 import { BillDesignerSheet } from './components/BillDesignerSheet';
+import { StorefrontBuilderSheet } from './components/StorefrontBuilderSheet';
+import { OnlineOrdersSheet } from './components/OnlineOrdersSheet';
+import { PublicWebShop } from './components/PublicWebShop';
 import { FormulaSheet } from './components/FormulaSheet';
 import { StaffRolesSheet } from './components/StaffRolesSheet';
 import { ExcelImportModal } from './components/ExcelImportModal';
 import { SettingsModal } from './components/SettingsModal';
+import {
+  OnlineOrder,
+  OnlineOrderStatus,
+  StorefrontDraft,
+} from './types/storefront';
+import {
+  deleteOnlineOrder,
+  fetchStorefrontDraft,
+  publishStorefront,
+  saveStorefrontDraft,
+  subscribeOwnerOnlineOrders,
+  unpublishStorefront,
+  updateOnlineOrderStatus,
+} from './lib/storefrontService';
 
 const PREFS_KEY = 'ledgersheet_prefs_v1';
 const ROLE_KEY = 'ledgersheet_active_role_v1';
@@ -150,6 +167,8 @@ function RetailErpApp() {
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [scratchCells, setScratchCells] = useState<ScratchCell[]>([]);
   const [billTemplate, setBillTemplate] = useState<BillTemplate>(() => createDefaultBillTemplate());
+  const [storefrontDraft, setStorefrontDraft] = useState<StorefrontDraft | null>(null);
+  const [onlineOrders, setOnlineOrders] = useState<OnlineOrder[]>([]);
 
   const [prefs, setPrefs] = useState<ShopPrefs>(loadPrefs);
   const [activeRole, setActiveRole] = useState<StaffRole>(loadActiveRole);
@@ -197,6 +216,7 @@ function RetailErpApp() {
         fetchAllWorkbookData(u.uid),
         fetchBillTemplate(u.uid, shop.shopName),
       ]);
+      const savedDraft = await fetchStorefrontDraft(u.uid, shop.shopName, savedBill);
       setProducts(data.products);
       setSales(data.sales);
       setSalesReturns(data.salesReturns);
@@ -210,6 +230,7 @@ function RetailErpApp() {
       setStaff(data.staff);
       setScratchCells(data.scratchCells);
       setBillTemplate(savedBill);
+      setStorefrontDraft(savedDraft);
     } finally {
       setLoadingData(false);
     }
@@ -232,8 +253,22 @@ function RetailErpApp() {
       setAccounts([]);
       setStaff([]);
       setScratchCells([]);
+      setStorefrontDraft(null);
+      setOnlineOrders([]);
     }
   }, [authReady, user, loadWorkbook]);
+
+  // Live bounded listener for incoming storefront orders when slug is active
+  const activeSfSlug = storefrontDraft?.slug || '';
+  const activeSfOwner = user?.uid || '';
+  const activeSfPublished = Boolean(storefrontDraft?.isPublished);
+  useEffect(() => {
+    if (!authReady || !activeSfOwner || !activeSfSlug || !activeSfPublished) {
+      setOnlineOrders([]);
+      return;
+    }
+    return subscribeOwnerOnlineOrders(activeSfSlug, activeSfOwner, setOnlineOrders);
+  }, [authReady, activeSfOwner, activeSfSlug, activeSfPublished]);
 
   useEffect(() => {
     setActiveCell(null);
@@ -263,11 +298,17 @@ function RetailErpApp() {
     [sales]
   );
 
+  const newOrderCount = useMemo(
+    () => onlineOrders.filter((o) => o.status === 'New').length,
+    [onlineOrders]
+  );
+
   const sheetCounts: Partial<Record<SheetId, number>> = useMemo(
     () => ({
       inventory: products.length,
       sales: uniqueInvoiceCount,
       estimates: estimates.length,
+      'online-orders': newOrderCount,
       purchases: purchases.length,
       expenses: expenses.length,
       customers: customers.length,
@@ -280,6 +321,7 @@ function RetailErpApp() {
       products.length,
       uniqueInvoiceCount,
       estimates.length,
+      newOrderCount,
       purchases.length,
       expenses.length,
       customers.length,
@@ -826,6 +868,91 @@ function RetailErpApp() {
             notify('Bill design & QR card saved.');
           }}
         />
+      ) : activeSheet === 'storefront' ? (
+        storefrontDraft ? (
+          <StorefrontBuilderSheet
+            draft={storefrontDraft}
+            products={products}
+            billTemplate={billTemplate}
+            onSaveDraft={async (next) => {
+              const saved = await saveStorefrontDraft(uid, next);
+              setStorefrontDraft(saved);
+            }}
+            onPublish={async (next) => {
+              const { draft: published, syncedCount } = await publishStorefront(uid, next, products);
+              setStorefrontDraft(published);
+              notify(`Web Shop published! Synced ${syncedCount} products.`);
+              return syncedCount;
+            }}
+            onUnpublish={async (next) => {
+              const saved = await unpublishStorefront(uid, next);
+              setStorefrontDraft(saved);
+            }}
+            onNotify={notify}
+          />
+        ) : (
+          <div className="flex-1 flex items-center justify-center bg-slate-50 text-xs text-slate-500">
+            Loading Storefront Builder...
+          </div>
+        )
+      ) : activeSheet === 'online-orders' ? (
+        <OnlineOrdersSheet
+          shopName={shopName}
+          slug={storefrontDraft?.slug || ''}
+          isPublished={Boolean(storefrontDraft?.isPublished)}
+          dateMode={prefs.dateMode}
+          orders={onlineOrders}
+          onOpenBuilder={() => setActiveSheet('storefront')}
+          onUpdateStatus={async (orderId: string, status: OnlineOrderStatus) => {
+            if (!storefrontDraft?.slug) return;
+            await updateOnlineOrderStatus(storefrontDraft.slug, orderId, status);
+            notify(`Order marked ${status}.`);
+          }}
+          onConvertToSale={async (order: OnlineOrder) => {
+            if (!storefrontDraft?.slug) return;
+            const paymentMethod: PaymentMethod =
+              order.paymentMethod === 'COD'
+                ? 'Cash'
+                : order.paymentMethod === 'Fonepay QR' ||
+                    order.paymentMethod === 'eSewa' ||
+                    order.paymentMethod === 'Khalti'
+                  ? 'Digital Wallet'
+                  : 'Cash';
+            const lines: MultiSaleLineInput[] = order.items.map((it) => {
+              const matched = products.find((p) => p.id === it.productId);
+              return {
+                productId: matched?.id || it.productId,
+                sku: it.sku || matched?.sku || '',
+                productName: it.name,
+                qty: it.qty,
+                unitPrice: it.unitPrice,
+                unitCost: matched?.costPrice ?? 0,
+                discount: 0,
+                taxAmount: 0,
+              };
+            });
+            const linkedCustomer = customers.find(
+              (c) => c.phone && c.phone.replace(/[^\d]/g, '').endsWith(order.customerPhone.replace(/[^\d]/g, '').slice(-7))
+            );
+            const invoiceNo = nextInvoiceNo;
+            const header: MultiSaleHeaderInput = {
+              invoiceNo,
+              date: order.dateAd,
+              customerName: `${order.customerName} (${order.orderNo})`,
+              paymentMethod,
+              status: order.paymentMethod === 'COD' ? 'Pending' : 'Paid',
+              paidAmount: order.paymentMethod === 'COD' ? 0 : order.total,
+            };
+            await handleCreateMultiSale(header, lines, { linkedCustomer });
+            await updateOnlineOrderStatus(storefrontDraft.slug, order.id, 'Confirmed', invoiceNo);
+            notify(`Converted ${order.orderNo} → Sale Bill ${invoiceNo}.`);
+          }}
+          onDeleteOrder={async (orderId: string) => {
+            if (!storefrontDraft?.slug) return;
+            await deleteOnlineOrder(storefrontDraft.slug, orderId);
+            notify('Online order removed.');
+          }}
+        />
       ) : activeSheet === 'staff' ? (
         <StaffRolesSheet
           staff={staff}
@@ -961,6 +1088,20 @@ function RetailErpApp() {
 }
 
 export default function App() {
+  const shopSlug = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    const params = new URLSearchParams(window.location.search);
+    return (params.get('shop') || '').trim().toLowerCase();
+  }, []);
+
+  if (shopSlug) {
+    return (
+      <ErrorBoundary>
+        <PublicWebShop slug={shopSlug} />
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <ErrorBoundary>
       <RetailErpApp />

@@ -178,32 +178,32 @@ export function InventorySheet({
         key: 'sku',
         header: 'SKU',
         mono: true,
-        editable: true,
+        editable: false,
         getValue: (r) => r.sku,
       },
       {
         key: 'name',
         header: 'Product Name',
-        editable: true,
+        editable: false,
         getValue: (r) => r.name,
         summary: (rows) => `${rows.length} SKUs`,
       },
       {
         key: 'category',
         header: 'Category',
-        editable: true,
+        editable: false,
         getValue: (r) => r.category,
       },
       {
         key: 'supplierName',
         header: 'Supplier',
-        editable: true,
+        editable: false,
         getValue: (r) => r.supplierName,
       },
       {
         key: 'unit',
         header: 'Unit',
-        editable: true,
+        editable: false,
         align: 'center',
         getValue: (r) => r.unit,
       },
@@ -212,7 +212,7 @@ export function InventorySheet({
         header: 'Cost Price',
         mono: true,
         align: 'right',
-        editable: true,
+        editable: false,
         type: 'number',
         getValue: (r) => r.costPrice,
         format: (v) => formatMoney(Number(v), currency),
@@ -222,7 +222,7 @@ export function InventorySheet({
         header: 'Retail Price',
         mono: true,
         align: 'right',
-        editable: true,
+        editable: false,
         type: 'number',
         getValue: (r) => r.sellPrice,
         format: (v) => formatMoney(Number(v), currency),
@@ -232,7 +232,7 @@ export function InventorySheet({
         header: 'Wholesale',
         mono: true,
         align: 'right',
-        editable: true,
+        editable: false,
         type: 'number',
         getValue: (r) => r.wholesalePrice ?? 0,
         format: (v) => (Number(v) > 0 ? formatMoney(Number(v), currency) : '—'),
@@ -242,7 +242,7 @@ export function InventorySheet({
         header: 'MRP',
         mono: true,
         align: 'right',
-        editable: true,
+        editable: false,
         type: 'number',
         getValue: (r) => r.mrpPrice ?? 0,
         format: (v) => (Number(v) > 0 ? formatMoney(Number(v), currency) : '—'),
@@ -251,21 +251,21 @@ export function InventorySheet({
         key: 'barcode',
         header: 'Barcode',
         mono: true,
-        editable: true,
+        editable: false,
         getValue: (r) => r.barcode ?? '',
       },
       {
         key: 'batchNo',
         header: 'Batch #',
         mono: true,
-        editable: true,
+        editable: false,
         getValue: (r) => r.batchNo ?? '',
       },
       {
         key: 'expiryDate',
         header: 'Expiry Date',
         mono: true,
-        editable: true,
+        editable: false,
         type: 'date',
         getValue: (r) => r.expiryDate ?? '',
         format: (v) => {
@@ -286,7 +286,7 @@ export function InventorySheet({
         header: 'Stock Qty',
         mono: true,
         align: 'right',
-        editable: true,
+        editable: false,
         type: 'number',
         getValue: (r) => r.stockQty,
         format: (v, row) => {
@@ -302,7 +302,7 @@ export function InventorySheet({
         header: 'Reorder Lvl',
         mono: true,
         align: 'right',
-        editable: true,
+        editable: false,
         type: 'number',
         getValue: (r) => r.reorderLevel,
       },
@@ -345,17 +345,6 @@ export function InventorySheet({
     ],
     [currency]
   );
-
-  const handleEditCell = async (row: Product, key: string, nextValue: string) => {
-    const numericKeys = ['costPrice', 'sellPrice', 'wholesalePrice', 'mrpPrice', 'stockQty', 'reorderLevel'];
-    if (numericKeys.includes(key)) {
-      const n = Number(nextValue);
-      if (!Number.isFinite(n) || n < 0) return;
-      await onUpdateProduct(row.id, { [key]: n } as Partial<ProductInput>);
-    } else {
-      await onUpdateProduct(row.id, { [key]: nextValue } as Partial<ProductInput>);
-    }
-  };
 
   const handleExport = (format: 'xlsx' | 'csv') => {
     exportSheetFile(
@@ -551,7 +540,6 @@ export function InventorySheet({
         <SpreadsheetGrid
           rows={filtered}
           columns={columns}
-          onEditCell={handleEditCell}
           onDeleteRow={(row) => {
             onDeleteProduct(row);
           }}

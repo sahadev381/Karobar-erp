@@ -50,6 +50,7 @@ export function BillDesignerSheet({
   const [mode, setMode] = useState<'bill' | 'card'>('bill');
   const [copiedCard, setCopiedCard] = useState(false);
   const [selectedSaleId, setSelectedSaleId] = useState<string>(sales[0]?.id ?? '');
+  const [mobilePane, setMobilePane] = useState<'design' | 'preview'>('design');
 
   const sampleSale: Sale = {
     id: 'preview',
@@ -104,8 +105,38 @@ export function BillDesignerSheet({
 
   return (
     <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden bg-slate-50">
+      {/* Mobile segmented switcher */}
+      <div className="lg:hidden no-print shrink-0 grid grid-cols-2 bg-white border-b border-slate-200">
+        <button
+          type="button"
+          onClick={() => setMobilePane('design')}
+          className={`min-h-[44px] px-3 text-xs font-semibold border-b-2 transition-colors ${
+            mobilePane === 'design'
+              ? 'border-[#107c41] text-[#0d6835] bg-[#f4fbf7]'
+              : 'border-transparent text-slate-600'
+          }`}
+        >
+          Design
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane('preview')}
+          className={`min-h-[44px] px-3 text-xs font-semibold border-b-2 transition-colors ${
+            mobilePane === 'preview'
+              ? 'border-[#107c41] text-[#0d6835] bg-[#f4fbf7]'
+              : 'border-transparent text-slate-600'
+          }`}
+        >
+          Preview
+        </button>
+      </div>
+
       {/* Left Controls Panel */}
-      <aside className="no-print w-full lg:w-[360px] xl:w-[390px] shrink-0 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col min-h-0 max-h-[50vh] lg:max-h-none">
+      <aside
+        className={`no-print w-full lg:w-[360px] xl:w-[390px] shrink-0 bg-white lg:border-r border-slate-200 flex-col min-h-0 ${
+          mobilePane === 'design' ? 'flex flex-1 lg:flex-initial' : 'hidden lg:flex'
+        }`}
+      >
         <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">Bill Designer</h2>
@@ -332,7 +363,11 @@ export function BillDesignerSheet({
       </aside>
 
       {/* Right Live Preview Canvas */}
-      <section className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      <section
+        className={`flex-1 flex-col min-h-0 overflow-hidden ${
+          mobilePane === 'preview' ? 'flex' : 'hidden lg:flex'
+        }`}
+      >
         <div className="no-print h-11 shrink-0 bg-white border-b border-slate-200 px-4 flex items-center justify-between gap-3 text-xs">
           <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-md">
             <button

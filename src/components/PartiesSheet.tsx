@@ -49,15 +49,15 @@ export function CustomersSheet({
 
   const columns: GridColumn<Customer>[] = useMemo(
     () => [
-      { key: 'name', header: 'Customer Name', editable: true, getValue: (r) => r.name, summary: (rows) => `${rows.length} customers` },
-      { key: 'phone', header: 'Phone', mono: true, editable: true, getValue: (r) => r.phone },
-      { key: 'email', header: 'Email', editable: true, getValue: (r) => r.email },
+      { key: 'name', header: 'Customer Name', editable: false, getValue: (r) => r.name, summary: (rows) => `${rows.length} customers` },
+      { key: 'phone', header: 'Phone', mono: true, editable: false, getValue: (r) => r.phone },
+      { key: 'email', header: 'Email', editable: false, getValue: (r) => r.email },
       {
         key: 'balanceDue',
         header: 'Balance Due',
         mono: true,
         align: 'right',
-        editable: true,
+        editable: false,
         type: 'number',
         getValue: (r) => r.balanceDue,
         format: (v) => (
@@ -67,7 +67,7 @@ export function CustomersSheet({
         ),
         summary: (rows) => formatMoney(rows.reduce((a, r) => a + r.balanceDue, 0), currency),
       },
-      { key: 'notes', header: 'Notes', editable: true, getValue: (r) => r.notes },
+      { key: 'notes', header: 'Notes', editable: false, getValue: (r) => r.notes },
     ],
     [currency]
   );
@@ -127,15 +127,6 @@ export function CustomersSheet({
       <SpreadsheetGrid
         rows={filtered}
         columns={columns}
-        onEditCell={async (row, key, val) => {
-          if (key === 'balanceDue') {
-            const n = Number(val);
-            if (!Number.isFinite(n) || n < 0) return;
-            await onUpdate(row.id, { balanceDue: n });
-          } else {
-            await onUpdate(row.id, { [key]: val } as Partial<CustomerInput>);
-          }
-        }}
         onDeleteRow={(row) => {
           onDelete(row);
         }}
@@ -301,16 +292,16 @@ export function SuppliersSheet({
 
   const columns: GridColumn<Supplier>[] = useMemo(
     () => [
-      { key: 'name', header: 'Supplier Name', editable: true, getValue: (r) => r.name, summary: (rows) => `${rows.length} suppliers` },
-      { key: 'contactPerson', header: 'Contact Person', editable: true, getValue: (r) => r.contactPerson },
-      { key: 'phone', header: 'Phone', mono: true, editable: true, getValue: (r) => r.phone },
-      { key: 'email', header: 'Email', editable: true, getValue: (r) => r.email },
+      { key: 'name', header: 'Supplier Name', editable: false, getValue: (r) => r.name, summary: (rows) => `${rows.length} suppliers` },
+      { key: 'contactPerson', header: 'Contact Person', editable: false, getValue: (r) => r.contactPerson },
+      { key: 'phone', header: 'Phone', mono: true, editable: false, getValue: (r) => r.phone },
+      { key: 'email', header: 'Email', editable: false, getValue: (r) => r.email },
       {
         key: 'leadTimeDays',
         header: 'Lead Time (d)',
         mono: true,
         align: 'right',
-        editable: true,
+        editable: false,
         type: 'number',
         getValue: (r) => r.leadTimeDays,
       },
@@ -319,7 +310,7 @@ export function SuppliersSheet({
         header: 'Balance Owed',
         mono: true,
         align: 'right',
-        editable: true,
+        editable: false,
         type: 'number',
         getValue: (r) => r.balanceOwed,
         format: (v) => (
@@ -329,7 +320,7 @@ export function SuppliersSheet({
         ),
         summary: (rows) => formatMoney(rows.reduce((a, r) => a + r.balanceOwed, 0), currency),
       },
-      { key: 'notes', header: 'Notes', editable: true, getValue: (r) => r.notes },
+      { key: 'notes', header: 'Notes', editable: false, getValue: (r) => r.notes },
     ],
     [currency]
   );
@@ -389,15 +380,6 @@ export function SuppliersSheet({
       <SpreadsheetGrid
         rows={filtered}
         columns={columns}
-        onEditCell={async (row, key, val) => {
-          if (key === 'leadTimeDays' || key === 'balanceOwed') {
-            const n = Number(val);
-            if (!Number.isFinite(n) || n < 0) return;
-            await onUpdate(row.id, { [key]: n } as Partial<SupplierInput>);
-          } else {
-            await onUpdate(row.id, { [key]: val } as Partial<SupplierInput>);
-          }
-        }}
         onDeleteRow={(row) => {
           onDelete(row);
         }}

@@ -22,12 +22,16 @@ import {
   Landmark,
   BarChart3,
   ShieldCheck,
+  Store,
+  ShoppingBag,
   Menu,
   X,
 } from 'lucide-react';
 import { ROLE_ALLOWED_SHEETS, SheetId, StaffRole, todayIso } from '../types/erp';
 import { formatBsLong, getNepaliFiscalYear } from '../lib/nepaliDate';
 import { ActiveCellInfo } from './SpreadsheetGrid';
+import { PWAInstallButton } from './PWAInstallButton';
+import { OfflineIndicator } from './OfflineIndicator';
 
 interface NavItem {
   id: SheetId;
@@ -51,6 +55,13 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { id: 'sales', label: 'Sales Invoices', icon: ReceiptText },
       { id: 'estimates', label: 'Estimates', icon: FileText },
       { id: 'bill-designer', label: 'Bill Designer', icon: FilePenLine },
+    ],
+  },
+  {
+    title: 'Online Shop',
+    items: [
+      { id: 'storefront', label: 'Web Storefront', icon: Store },
+      { id: 'online-orders', label: 'Online Orders', icon: ShoppingBag },
     ],
   },
   {
@@ -82,6 +93,8 @@ const SHEET_LABELS: Record<SheetId, string> = {
   sales: 'Sales Invoices',
   estimates: 'Estimates & Quotations',
   'bill-designer': 'Bill Designer & Card',
+  storefront: 'Web Storefront Builder',
+  'online-orders': 'Online Orders Inbox',
   inventory: 'Inventory Sheet',
   purchases: 'Purchases Sheet',
   customers: 'Customers Directory',
@@ -303,6 +316,7 @@ export function WorkbookShell({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <PWAInstallButton compact />
             <button
               type="button"
               onClick={onOpenImport}
@@ -383,8 +397,53 @@ export function WorkbookShell({
         )}
 
         {/* Active View Content */}
-        <main className="flex-1 min-h-0 flex flex-col overflow-hidden print:overflow-visible print:block">{children}</main>
+        <main className="flex-1 min-h-0 flex flex-col overflow-hidden pb-14 lg:pb-0 print:pb-0 print:overflow-visible print:block">
+          {children}
+        </main>
       </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Quick navigation"
+        className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 backdrop-blur border-t border-slate-200 flex items-center justify-around px-1"
+      >
+        {(
+          [
+            { id: 'dashboard', label: 'Summary', icon: LayoutDashboard },
+            { id: 'pos', label: 'POS', icon: ScanBarcode },
+            { id: 'sales', label: 'Sales', icon: ReceiptText },
+            { id: 'inventory', label: 'Stock', icon: Package },
+          ] as const
+        )
+          .filter((item) => allowed.has(item.id))
+          .map((item) => {
+            const Icon = item.icon;
+            const active = activeSheet === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectSheet(item.id)}
+                className={`flex-1 min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium transition-colors ${
+                  active ? 'text-[#107c41]' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <Icon className="w-[18px] h-[18px]" />
+                <span className="truncate leading-none">{item.label}</span>
+              </button>
+            );
+          })}
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          className="flex-1 min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-slate-500 hover:text-slate-800 transition-colors"
+        >
+          <Menu className="w-[18px] h-[18px]" />
+          <span className="leading-none">More</span>
+        </button>
+      </nav>
+
+      <OfflineIndicator />
     </div>
   );
 }

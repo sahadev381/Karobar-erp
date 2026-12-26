@@ -117,7 +117,7 @@ export function PurchasesSheet({
       {
         key: 'status',
         header: 'Delivery',
-        editable: true,
+        editable: false,
         type: 'select',
         options: PURCHASE_STATUSES,
         align: 'center',
@@ -132,7 +132,7 @@ export function PurchasesSheet({
       {
         key: 'paymentStatus',
         header: 'Payment',
-        editable: true,
+        editable: false,
         type: 'select',
         options: PAYMENT_STATUSES,
         align: 'center',
@@ -229,14 +229,6 @@ export function PurchasesSheet({
       <SpreadsheetGrid
         rows={filtered}
         columns={columns}
-        onEditCell={async (row, key, val) => {
-          if (row.status === 'Cancelled') return;
-          if (key === 'status') {
-            await onUpdatePurchaseStatus(row, val as PurchaseStatus, row.paymentStatus);
-          } else if (key === 'paymentStatus') {
-            await onUpdatePurchaseStatus(row, row.status, val as PaymentStatus);
-          }
-        }}
         onDeleteRow={(row) => {
           onDeletePurchase(row);
         }}

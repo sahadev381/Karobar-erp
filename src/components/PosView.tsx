@@ -79,6 +79,7 @@ export function PosView({
   const [notice, setNotice] = useState<string | null>(null);
   const [printedSales, setPrintedSales] = useState<Sale[] | null>(null);
   const [showCameraScanner, setShowCameraScanner] = useState(false);
+  const [mobilePane, setMobilePane] = useState<'products' | 'cart'>('products');
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -180,6 +181,7 @@ export function PosView({
     setCart((prev) => prev.map((i) => (i.product.id === productId ? { ...i, qty: nextQty } : i)));
   };
 
+  const cartCount = cart.reduce((acc, i) => acc + i.qty, 0);
   const subtotal = cart.reduce((acc, i) => acc + Math.max(0, i.qty * i.unitPrice - i.discount), 0);
   const safeDiscount = Math.min(subtotal, Math.max(0, discount));
   const taxable = Math.max(0, subtotal - safeDiscount);
@@ -263,8 +265,38 @@ export function PosView({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col lg:flex-row bg-slate-50 overflow-hidden">
+      {/* Mobile segmented switcher */}
+      <div className="lg:hidden shrink-0 grid grid-cols-2 bg-white border-b border-slate-200">
+        <button
+          type="button"
+          onClick={() => setMobilePane('products')}
+          className={`min-h-[44px] px-3 text-xs font-semibold border-b-2 transition-colors ${
+            mobilePane === 'products'
+              ? 'border-[#107c41] text-[#0d6835] bg-[#f4fbf7]'
+              : 'border-transparent text-slate-600'
+          }`}
+        >
+          Products
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane('cart')}
+          className={`min-h-[44px] px-3 text-xs font-semibold border-b-2 transition-colors tabular-nums ${
+            mobilePane === 'cart'
+              ? 'border-[#107c41] text-[#0d6835] bg-[#f4fbf7]'
+              : 'border-transparent text-slate-600'
+          }`}
+        >
+          Cart ({cartCount} · {formatMoney(total, currency)})
+        </button>
+      </div>
+
       {/* Left: Catalog & Barcode Search */}
-      <div className="flex-1 min-w-0 flex flex-col overflow-hidden border-r border-slate-200 bg-white">
+      <div
+        className={`flex-1 min-w-0 min-h-0 flex-col overflow-hidden border-r border-slate-200 bg-white ${
+          mobilePane === 'products' ? 'flex' : 'hidden lg:flex'
+        }`}
+      >
         <div className="p-3 border-b border-slate-200 bg-slate-50 space-y-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[200px]">
@@ -404,7 +436,11 @@ export function PosView({
       </div>
 
       {/* Right: Cart & Checkout */}
-      <div className="w-full lg:w-[370px] xl:w-[400px] shrink-0 bg-white flex flex-col min-h-0">
+      <div
+        className={`w-full lg:w-[370px] xl:w-[400px] shrink-0 bg-white flex-col min-h-0 ${
+          mobilePane === 'cart' ? 'flex flex-1 lg:flex-initial' : 'hidden lg:flex'
+        }`}
+      >
         <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
           <div className="flex items-center gap-2">
             <ShoppingBag className="w-4 h-4 text-[#107c41]" />

@@ -350,6 +350,100 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 3 && slug.size() <= 48 && slug.matches('^[a-z0-9][a-z0-9-]*[a-z0-9]$');
+    }
+
+    function isValidStorefrontPaymentConfig(pc) {
+      return pc is map
+        && pc.keys().hasAll(['cod', 'fonepayQr', 'esewa', 'khalti', 'qrPaymentId', 'qrLabel'])
+        && pc.keys().hasOnly(['cod', 'fonepayQr', 'esewa', 'khalti', 'qrPaymentId', 'qrLabel'])
+        && pc.cod is bool
+        && pc.fonepayQr is bool
+        && pc.esewa is bool
+        && pc.khalti is bool
+        && pc.qrPaymentId is string && pc.qrPaymentId.size() <= 120
+        && pc.qrLabel is string && pc.qrLabel.size() <= 80;
+    }
+
+    function isValidStorefrontBase(data) {
+      return data.slug is string && isValidSlug(data.slug)
+        && data.isPublished is bool
+        && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 100
+        && data.tagline is string && data.tagline.size() <= 160
+        && data.themePreset in ['minimal', 'market', 'boutique']
+        && data.fontStyle in ['sans', 'editorial']
+        && data.accentColor is string && data.accentColor.size() == 7 && data.accentColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.showOutOfStock is bool
+        && data.allowWhatsappOrder is bool
+        && data.whatsappNumber is string && data.whatsappNumber.size() <= 30
+        && isNonNegNumber(data.deliveryFee, 50000)
+        && isNonNegNumber(data.freeDeliveryAbove, 1000000)
+        && data.deliveryAreas is list && data.deliveryAreas.size() >= 1 && data.deliveryAreas.size() <= 12 && data.deliveryAreas[0] is string
+        && isValidStorefrontPaymentConfig(data.paymentConfig)
+        && data.blocks is list && data.blocks.size() >= 1 && data.blocks.size() <= 16 && data.blocks[0] is map
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStorefrontDraft(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidStorefrontBase(data)
+        && data.priceTier in ['retail', 'wholesale', 'mrp']
+        && data.hiddenProductIds is list && data.hiddenProductIds.size() <= 300
+        && data.featuredProductIds is list && data.featuredProductIds.size() <= 60
+        && data.productDescriptions is map
+        && isNonNegNumber(data.lastSyncedCount, 5000);
+    }
+
+    function isValidStorefrontConfig(data, slug, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.slug == slug
+        && isValidStorefrontBase(data)
+        && data.publishedAt is timestamp;
+    }
+
+    function isValidStorefrontItem(data, ownerId) {
+      return data.ownerId is string && data.ownerId == ownerId
+        && data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 128
+        && data.sku is string && data.sku.size() <= 40
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.category is string && data.category.size() <= 60
+        && data.unit is string && data.unit.size() <= 20
+        && isNonNegNumber(data.price, 10000000)
+        && isNonNegNumber(data.compareAtPrice, 10000000)
+        && data.inStock is bool
+        && isNonNegNumber(data.stockQty, 100000)
+        && data.imageDataUrl is string && data.imageDataUrl.size() <= 42000
+        && data.shortDescription is string && data.shortDescription.size() <= 300
+        && data.featured is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOnlineOrder(data, expectedOwnerId) {
+      return data.ownerId is string && data.ownerId == expectedOwnerId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.orderNo is string && data.orderNo.size() >= 1 && data.orderNo.size() <= 40
+        && isValidDateString(data.dateAd)
+        && data.dateBs is string && data.dateBs.size() <= 30
+        && data.status in ['New', 'Confirmed', 'Packed', 'Delivered', 'Cancelled']
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+        && data.customerPhone is string && data.customerPhone.size() >= 6 && data.customerPhone.size() <= 30
+        && data.deliveryArea is string && data.deliveryArea.size() >= 1 && data.deliveryArea.size() <= 60
+        && data.addressLandmark is string && data.addressLandmark.size() >= 1 && data.addressLandmark.size() <= 240
+        && data.notes is string && data.notes.size() <= 300
+        && data.paymentMethod in ['COD', 'Fonepay QR', 'eSewa', 'Khalti']
+        && data.paymentRef is string && data.paymentRef.size() <= 80
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map
+        && isNonNegNumber(data.subtotal, 50000000)
+        && isNonNegNumber(data.deliveryFee, 50000)
+        && isPosNumber(data.total, 50050000)
+        && data.linkedSaleId is string && data.linkedSaleId.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ---- Parent Shop Profile ----
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -549,41 +643,72 @@ service cloud.firestore {
         allow delete: if isValidId(userId) && isValidId(cellId) && isOwner(userId) && hasShopProfile(userId);
       }
 
-      // ---- Bill Designer Settings ----
+      // ---- Bill Designer & Storefront Draft Settings ----
       match /settings/{settingId} {
         allow get: if isValidId(userId) && isValidId(settingId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
         allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
         allow create: if isValidId(userId) && isValidId(settingId)
           && isOwner(userId)
-          && settingId == 'billTemplate'
-          && incoming().keys().hasAll([
-            'ownerId', 'paperSize', 'invoiceTitle', 'shopName', 'tagline', 'address',
-            'phone', 'email', 'panVatNo', 'accentColor', 'footerNote', 'termsNote',
-            'showPanVat', 'showCustomerPhone', 'showSku', 'showDiscount', 'showTax',
-            'showPaymentMethod', 'showSignature', 'showTerms', 'updatedAt'
-          ])
-          && incoming().keys().hasOnly([
-            'ownerId', 'paperSize', 'invoiceTitle', 'shopName', 'tagline', 'address',
-            'phone', 'email', 'panVatNo', 'accentColor', 'footerNote', 'termsNote',
-            'showPanVat', 'showCustomerPhone', 'showSku', 'showDiscount', 'showTax',
-            'showPaymentMethod', 'showSignature', 'showTerms', 'qrLabel', 'qrPaymentId', 'updatedAt'
-          ])
-          && isValidBillTemplate(incoming(), userId)
+          && hasShopProfile(userId)
           && incoming().updatedAt == request.time
-          && hasShopProfile(userId);
+          && (
+            (settingId == 'billTemplate'
+              && incoming().keys().hasAll([
+                'ownerId', 'paperSize', 'invoiceTitle', 'shopName', 'tagline', 'address',
+                'phone', 'email', 'panVatNo', 'accentColor', 'footerNote', 'termsNote',
+                'showPanVat', 'showCustomerPhone', 'showSku', 'showDiscount', 'showTax',
+                'showPaymentMethod', 'showSignature', 'showTerms', 'updatedAt'
+              ])
+              && incoming().keys().hasOnly([
+                'ownerId', 'paperSize', 'invoiceTitle', 'shopName', 'tagline', 'address',
+                'phone', 'email', 'panVatNo', 'accentColor', 'footerNote', 'termsNote',
+                'showPanVat', 'showCustomerPhone', 'showSku', 'showDiscount', 'showTax',
+                'showPaymentMethod', 'showSignature', 'showTerms', 'qrLabel', 'qrPaymentId', 'updatedAt'
+              ])
+              && isValidBillTemplate(incoming(), userId))
+            ||
+            (settingId == 'storefrontDraft'
+              && incoming().keys().hasAll([
+                'ownerId', 'slug', 'isPublished', 'shopName', 'tagline', 'themePreset',
+                'fontStyle', 'accentColor', 'priceTier', 'showOutOfStock', 'allowWhatsappOrder',
+                'whatsappNumber', 'deliveryFee', 'freeDeliveryAbove', 'deliveryAreas',
+                'paymentConfig', 'blocks', 'hiddenProductIds', 'featuredProductIds',
+                'productDescriptions', 'lastSyncedCount', 'updatedAt'
+              ])
+              && incoming().keys().hasOnly([
+                'ownerId', 'slug', 'isPublished', 'shopName', 'tagline', 'themePreset',
+                'fontStyle', 'accentColor', 'priceTier', 'showOutOfStock', 'allowWhatsappOrder',
+                'whatsappNumber', 'deliveryFee', 'freeDeliveryAbove', 'deliveryAreas',
+                'paymentConfig', 'blocks', 'hiddenProductIds', 'featuredProductIds',
+                'productDescriptions', 'lastSyncedCount', 'updatedAt'
+              ])
+              && isValidStorefrontDraft(incoming(), userId))
+          );
         allow update: if isValidId(userId) && isValidId(settingId)
           && isOwner(userId)
-          && settingId == 'billTemplate'
-          && isValidBillTemplate(incoming(), userId)
+          && hasShopProfile(userId)
           && incoming().ownerId == existing().ownerId
           && incoming().updatedAt == request.time
-          && hasShopProfile(userId)
-          && incoming().diff(existing()).affectedKeys().hasOnly([
-            'paperSize', 'invoiceTitle', 'shopName', 'tagline', 'address',
-            'phone', 'email', 'panVatNo', 'accentColor', 'footerNote', 'termsNote',
-            'showPanVat', 'showCustomerPhone', 'showSku', 'showDiscount', 'showTax',
-            'showPaymentMethod', 'showSignature', 'showTerms', 'qrLabel', 'qrPaymentId', 'updatedAt'
-          ]);
+          && (
+            (settingId == 'billTemplate'
+              && isValidBillTemplate(incoming(), userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'paperSize', 'invoiceTitle', 'shopName', 'tagline', 'address',
+                'phone', 'email', 'panVatNo', 'accentColor', 'footerNote', 'termsNote',
+                'showPanVat', 'showCustomerPhone', 'showSku', 'showDiscount', 'showTax',
+                'showPaymentMethod', 'showSignature', 'showTerms', 'qrLabel', 'qrPaymentId', 'updatedAt'
+              ]))
+            ||
+            (settingId == 'storefrontDraft'
+              && isValidStorefrontDraft(incoming(), userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'slug', 'isPublished', 'shopName', 'tagline', 'themePreset',
+                'fontStyle', 'accentColor', 'priceTier', 'showOutOfStock', 'allowWhatsappOrder',
+                'whatsappNumber', 'deliveryFee', 'freeDeliveryAbove', 'deliveryAreas',
+                'paymentConfig', 'blocks', 'hiddenProductIds', 'featuredProductIds',
+                'productDescriptions', 'lastSyncedCount', 'updatedAt'
+              ]))
+          );
         allow delete: if false;
       }
 
@@ -687,6 +812,136 @@ service cloud.firestore {
           && hasShopProfile(userId);
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(returnId) && isOwner(userId) && hasShopProfile(userId);
+      }
+    }
+
+    // ---- Public Storefront Namespace (Strict Split Projection) ----
+    match /storefronts/{slug} {
+      // Allow public get when published; allow owner get to check slug ownership even when unpublished/absent
+      allow get: if isValidSlug(slug) && (
+        resource == null ||
+        existing().isPublished == true ||
+        (isVerifiedUser() && existing().ownerId == request.auth.uid)
+      );
+      allow list: if false;
+      allow create: if isValidSlug(slug)
+        && isVerifiedUser()
+        && hasShopProfile(request.auth.uid)
+        && incoming().keys().hasAll([
+          'ownerId', 'slug', 'isPublished', 'shopName', 'tagline', 'themePreset',
+          'fontStyle', 'accentColor', 'showOutOfStock', 'allowWhatsappOrder',
+          'whatsappNumber', 'deliveryFee', 'freeDeliveryAbove', 'deliveryAreas',
+          'paymentConfig', 'blocks', 'publishedAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'ownerId', 'slug', 'isPublished', 'shopName', 'tagline', 'themePreset',
+          'fontStyle', 'accentColor', 'showOutOfStock', 'allowWhatsappOrder',
+          'whatsappNumber', 'deliveryFee', 'freeDeliveryAbove', 'deliveryAreas',
+          'paymentConfig', 'blocks', 'publishedAt', 'updatedAt'
+        ])
+        && isValidStorefrontConfig(incoming(), slug, request.auth.uid)
+        && incoming().publishedAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidSlug(slug)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid
+        && isValidStorefrontConfig(incoming(), slug, request.auth.uid)
+        && incoming().ownerId == existing().ownerId
+        && incoming().slug == existing().slug
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'isPublished', 'shopName', 'tagline', 'themePreset', 'fontStyle',
+            'accentColor', 'showOutOfStock', 'allowWhatsappOrder', 'whatsappNumber',
+            'deliveryFee', 'freeDeliveryAbove', 'deliveryAreas', 'paymentConfig',
+            'blocks', 'publishedAt', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidSlug(slug)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+
+      // ---- Sanitized Public Catalog Items ----
+      match /items/{itemId} {
+        allow get: if isValidSlug(slug) && isValidId(itemId) && (
+          get(/databases/$(database)/documents/storefronts/$(slug)).data.isPublished == true ||
+          (isVerifiedUser() && get(/databases/$(database)/documents/storefronts/$(slug)).data.ownerId == request.auth.uid)
+        );
+        allow list: if isValidSlug(slug) && (
+          get(/databases/$(database)/documents/storefronts/$(slug)).data.isPublished == true ||
+          (isVerifiedUser() && get(/databases/$(database)/documents/storefronts/$(slug)).data.ownerId == request.auth.uid)
+        );
+        allow create: if isValidSlug(slug) && isValidId(itemId)
+          && isVerifiedUser()
+          && incoming().keys().hasAll([
+            'ownerId', 'productId', 'sku', 'name', 'category', 'unit',
+            'price', 'compareAtPrice', 'inStock', 'stockQty', 'imageDataUrl',
+            'shortDescription', 'featured', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'productId', 'sku', 'name', 'category', 'unit',
+            'price', 'compareAtPrice', 'inStock', 'stockQty', 'imageDataUrl',
+            'shortDescription', 'featured', 'updatedAt'
+          ])
+          && isValidStorefrontItem(incoming(), request.auth.uid)
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/storefronts/$(slug)).data.ownerId == request.auth.uid;
+        allow update: if isValidSlug(slug) && isValidId(itemId)
+          && isVerifiedUser()
+          && isValidStorefrontItem(incoming(), request.auth.uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/storefronts/$(slug)).data.ownerId == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'productId', 'sku', 'name', 'category', 'unit', 'price',
+            'compareAtPrice', 'inStock', 'stockQty', 'imageDataUrl',
+            'shortDescription', 'featured', 'updatedAt'
+          ]);
+        allow delete: if isValidSlug(slug) && isValidId(itemId)
+          && isVerifiedUser()
+          && get(/databases/$(database)/documents/storefronts/$(slug)).data.ownerId == request.auth.uid;
+      }
+
+      // ---- Public-Create / Owner-Read Online Orders (PII Isolated) ----
+      match /orders/{orderId} {
+        allow get: if isValidSlug(slug) && isValidId(orderId)
+          && isVerifiedUser()
+          && existing().ownerId == request.auth.uid;
+        allow list: if isValidSlug(slug)
+          && isVerifiedUser()
+          && existing().ownerId == request.auth.uid;
+        allow create: if isValidSlug(slug) && isValidId(orderId)
+          && incoming().keys().hasAll([
+            'ownerId', 'orderNo', 'dateAd', 'dateBs', 'status',
+            'customerName', 'customerPhone', 'deliveryArea', 'addressLandmark',
+            'notes', 'paymentMethod', 'paymentRef', 'items',
+            'subtotal', 'deliveryFee', 'total', 'linkedSaleId',
+            'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'orderNo', 'dateAd', 'dateBs', 'status',
+            'customerName', 'customerPhone', 'deliveryArea', 'addressLandmark',
+            'notes', 'paymentMethod', 'paymentRef', 'items',
+            'subtotal', 'deliveryFee', 'total', 'linkedSaleId',
+            'createdAt', 'updatedAt'
+          ])
+          && incoming().status == 'New'
+          && incoming().linkedSaleId == ''
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/storefronts/$(slug)).data.isPublished == true
+          && isValidOnlineOrder(incoming(), get(/databases/$(database)/documents/storefronts/$(slug)).data.ownerId);
+        allow update: if isValidSlug(slug) && isValidId(orderId)
+          && isVerifiedUser()
+          && existing().ownerId == request.auth.uid
+          && isValidOnlineOrder(incoming(), existing().ownerId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'linkedSaleId', 'updatedAt']);
+        allow delete: if isValidSlug(slug) && isValidId(orderId)
+          && isVerifiedUser()
+          && existing().ownerId == request.auth.uid;
       }
     }
   }
