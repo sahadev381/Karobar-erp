@@ -106,6 +106,8 @@ service cloud.firestore {
         && (!('imageDataUrl' in data) || (data.imageDataUrl is string && data.imageDataUrl.size() <= 40000 && (data.imageDataUrl == '' || data.imageDataUrl.matches('^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$'))))
         && (!('batchNo' in data) || (data.batchNo is string && data.batchNo.size() <= 40))
         && (!('expiryDate' in data) || (data.expiryDate is string && (data.expiryDate == '' || isValidDateString(data.expiryDate))))
+        && (!('packUnit' in data) || (data.packUnit is string && data.packUnit.size() <= 20))
+        && (!('packSize' in data) || isNonNegNumber(data.packSize, 100000))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -170,6 +172,9 @@ service cloud.firestore {
         && isNonNegNumber(data.totalCost, 100000000)
         && data.status in ['Ordered', 'Received', 'Cancelled']
         && data.paymentStatus in ['Paid', 'Unpaid', 'Partial']
+        && (!('vatMode' in data) || data.vatMode in ['none', 'inclusive', 'exclusive'])
+        && (!('vatRate' in data) || isNonNegNumber(data.vatRate, 50))
+        && (!('vatAmount' in data) || isNonNegNumber(data.vatAmount, 100000000))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -208,6 +213,7 @@ service cloud.firestore {
         && data.email is string
         && data.email.size() <= 120
         && isNonNegNumber(data.balanceDue, 100000000)
+        && (!('creditLimit' in data) || isNonNegNumber(data.creditLimit, 100000000))
         && data.notes is string
         && data.notes.size() <= 300
         && data.createdAt is timestamp
@@ -333,6 +339,7 @@ service cloud.firestore {
         && data.email is string && data.email.size() <= 120
         && data.role in ['Owner', 'Manager', 'Cashier', 'Stock Keeper']
         && data.active is bool
+        && (!('monthlySalary' in data) || isNonNegNumber(data.monthlySalary, 10000000))
         && data.notes is string && data.notes.size() <= 200
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -539,6 +546,235 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidShiftClosing(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.shiftNo is string && data.shiftNo.size() >= 1 && data.shiftNo.size() <= 40
+        && isValidDateString(data.date)
+        && data.dateBs is string && data.dateBs.size() <= 30
+        && data.cashierName is string && data.cashierName.size() <= 80
+        && isNonNegNumber(data.openingFloat, 100000000)
+        && isNonNegNumber(data.cashSales, 100000000)
+        && isNonNegNumber(data.esewaSales, 100000000)
+        && isNonNegNumber(data.khaltiSales, 100000000)
+        && isNonNegNumber(data.bankSales, 100000000)
+        && isNonNegNumber(data.cardSales, 100000000)
+        && isNonNegNumber(data.creditSales, 100000000)
+        && isNonNegNumber(data.totalSales, 100000000)
+        && isNonNegNumber(data.invoiceCount, 100000)
+        && isNonNegNumber(data.cashPaymentsIn, 100000000)
+        && isNonNegNumber(data.cashPaymentsOut, 100000000)
+        && isNonNegNumber(data.cashExpenses, 100000000)
+        && isNonNegNumber(data.cashRefunds, 100000000)
+        && isFiniteNumber(data.expectedCash, -100000000, 100000000)
+        && isNonNegNumber(data.countedCash, 100000000)
+        && isFiniteNumber(data.variance, -100000000, 100000000)
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPurchaseReturn(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.debitNoteNo is string && data.debitNoteNo.size() >= 1 && data.debitNoteNo.size() <= 40
+        && data.poNo is string && data.poNo.size() <= 40
+        && isValidDateString(data.date)
+        && data.supplierId is string && data.supplierId.size() <= 128
+        && data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 100
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 40 && data.items[0] is map
+        && isNonNegNumber(data.subtotal, 100000000)
+        && isNonNegNumber(data.taxAmount, 100000000)
+        && isPosNumber(data.totalRefund, 100000000)
+        && data.refundMethod in ['Adjust Payable', 'Cash', 'Digital Wallet', 'Bank Transfer']
+        && data.accountName is string && data.accountName.size() <= 80
+        && data.reason is string && data.reason.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCheque(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.chequeNo is string && data.chequeNo.size() >= 1 && data.chequeNo.size() <= 40
+        && data.direction in ['Received', 'Issued']
+        && data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 100
+        && isValidDateString(data.issueDate)
+        && isValidDateString(data.chequeDate)
+        && data.partyType in ['customer', 'supplier']
+        && data.partyId is string && data.partyId.size() <= 128
+        && data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 100
+        && isPosNumber(data.amount, 100000000)
+        && data.status in ['Pending', 'Deposited', 'Cleared', 'Bounced', 'Void']
+        && data.accountId is string && data.accountId.size() <= 128
+        && data.accountName is string && data.accountName.size() <= 80
+        && data.refNo is string && data.refNo.size() <= 40
+        && data.clearedDate is string && (data.clearedDate == '' || isValidDateString(data.clearedDate))
+        && data.notes is string && data.notes.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomerDeposit(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.refNo is string && data.refNo.size() >= 1 && data.refNo.size() <= 40
+        && isValidDateString(data.date)
+        && data.customerId is string && data.customerId.size() <= 128
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+        && data.kind in ['Advance', 'Security']
+        && isPosNumber(data.amount, 100000000)
+        && isNonNegNumber(data.appliedAmount, data.amount)
+        && data.paymentMethod in ['Cash', 'Card', 'Bank Transfer', 'Digital Wallet']
+        && data.accountId is string && data.accountId.size() <= 128
+        && data.accountName is string && data.accountName.size() <= 80
+        && data.status in ['Open', 'Partially Applied', 'Applied', 'Refunded']
+        && data.notes is string && data.notes.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeliveryChallan(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.challanNo is string && data.challanNo.size() >= 1 && data.challanNo.size() <= 40
+        && isValidDateString(data.date)
+        && data.customerId is string && data.customerId.size() <= 128
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+        && data.deliveryAddress is string && data.deliveryAddress.size() <= 200
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 40 && data.items[0] is map
+        && isNonNegNumber(data.discount, 100000000)
+        && isNonNegNumber(data.taxAmount, 100000000)
+        && isNonNegNumber(data.totalAmount, 100000000)
+        && data.status in ['Draft', 'Delivered', 'Invoiced', 'Cancelled']
+        && data.invoicedNo is string && data.invoicedNo.size() <= 40
+        && data.notes is string && data.notes.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecurringInvoice(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.templateName is string && data.templateName.size() >= 1 && data.templateName.size() <= 100
+        && data.customerId is string && data.customerId.size() <= 128
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 40 && data.items[0] is map
+        && isNonNegNumber(data.discount, 100000000)
+        && isNonNegNumber(data.taxRate, 50)
+        && isNonNegNumber(data.taxAmount, 100000000)
+        && isNonNegNumber(data.totalAmount, 100000000)
+        && data.dayMode in ['number', 'last_day']
+        && isFiniteNumber(data.dayOfMonth, 1, 32)
+        && isValidDateString(data.nextRunDate)
+        && data.lastRunDate is string && (data.lastRunDate == '' || isValidDateString(data.lastRunDate))
+        && data.active is bool
+        && data.notes is string && data.notes.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStockAdjustment(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.refNo is string && data.refNo.size() >= 1 && data.refNo.size() <= 40
+        && isValidDateString(data.date)
+        && data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 128
+        && data.sku is string && data.sku.size() <= 40
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 120
+        && data.direction in ['in', 'out']
+        && data.reason in ['Damaged', 'Lost', 'Expired', 'Count Correction', 'Internal Use', 'Found']
+        && isPosNumber(data.qty, 1000000)
+        && data.unit is string && data.unit.size() <= 20
+        && isNonNegNumber(data.prevStock, 10000000)
+        && isNonNegNumber(data.newStock, 10000000)
+        && data.notes is string && data.notes.size() <= 240
+        && data.createdAt is timestamp;
+    }
+
+    function isValidJournalEntry(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.voucherNo is string && data.voucherNo.size() >= 1 && data.voucherNo.size() <= 40
+        && isValidDateString(data.date)
+        && data.narration is string && data.narration.size() >= 1 && data.narration.size() <= 240
+        && data.lines is list && data.lines.size() >= 2 && data.lines.size() <= 20 && data.lines[0] is map
+        && isPosNumber(data.totalDebit, 100000000)
+        && isPosNumber(data.totalCredit, 100000000)
+        && data.totalDebit == data.totalCredit
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffAdvance(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.refNo is string && data.refNo.size() >= 1 && data.refNo.size() <= 40
+        && isValidDateString(data.date)
+        && data.staffId is string && data.staffId.size() >= 1 && data.staffId.size() <= 128
+        && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80
+        && isPosNumber(data.amount, 10000000)
+        && data.paymentMethod in ['Cash', 'Card', 'Bank Transfer', 'Digital Wallet']
+        && data.accountName is string && data.accountName.size() <= 80
+        && data.status in ['Pending', 'Recovered']
+        && data.recoveredInRunId is string && data.recoveredInRunId.size() <= 128
+        && data.notes is string && data.notes.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPayrollRun(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.runNo is string && data.runNo.size() >= 1 && data.runNo.size() <= 40
+        && data.periodBs is string && data.periodBs.size() >= 1 && data.periodBs.size() <= 40
+        && isValidDateString(data.date)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map
+        && isNonNegNumber(data.totalGross, 100000000)
+        && isNonNegNumber(data.totalAdvances, 100000000)
+        && isNonNegNumber(data.totalTds, 100000000)
+        && isNonNegNumber(data.totalNet, 100000000)
+        && data.status in ['Draft', 'Paid']
+        && data.paymentMethod in ['Cash', 'Bank Transfer', 'Digital Wallet']
+        && data.accountName is string && data.accountName.size() <= 80
+        && data.notes is string && data.notes.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTdsEntry(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.refNo is string && data.refNo.size() >= 1 && data.refNo.size() <= 40
+        && isValidDateString(data.date)
+        && data.periodBs is string && data.periodBs.size() >= 1 && data.periodBs.size() <= 40
+        && data.payeeName is string && data.payeeName.size() >= 1 && data.payeeName.size() <= 100
+        && data.payeePan is string && data.payeePan.size() <= 20
+        && data.category in ['Rent', 'Service / Consultancy', 'Salary', 'Contract', 'Commission', 'Interest / Dividend', 'Other']
+        && isPosNumber(data.baseAmount, 100000000)
+        && isNonNegNumber(data.tdsRate, 50)
+        && isNonNegNumber(data.tdsAmount, 50000000)
+        && data.notes is string && data.notes.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTaxPayment(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.voucherNo is string && data.voucherNo.size() >= 1 && data.voucherNo.size() <= 40
+        && isValidDateString(data.date)
+        && data.periodBs is string && data.periodBs.size() >= 1 && data.periodBs.size() <= 40
+        && data.kind in ['VAT', 'TDS', 'Income Tax']
+        && isPosNumber(data.amount, 100000000)
+        && data.paymentMethod in ['Cash', 'Bank Transfer', 'Digital Wallet']
+        && data.notes is string && data.notes.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ---- Parent Shop Profile ----
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -569,7 +805,7 @@ service cloud.firestore {
         allow create: if isValidId(userId) && isValidId(productId)
           && isOwner(userId)
           && incoming().keys().hasAll(['ownerId', 'sku', 'name', 'category', 'supplierName', 'unit', 'costPrice', 'sellPrice', 'stockQty', 'reorderLevel', 'createdAt', 'updatedAt'])
-          && incoming().keys().hasOnly(['ownerId', 'sku', 'name', 'category', 'supplierName', 'unit', 'costPrice', 'sellPrice', 'stockQty', 'reorderLevel', 'wholesalePrice', 'mrpPrice', 'barcode', 'imageDataUrl', 'batchNo', 'expiryDate', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'sku', 'name', 'category', 'supplierName', 'unit', 'costPrice', 'sellPrice', 'stockQty', 'reorderLevel', 'wholesalePrice', 'mrpPrice', 'barcode', 'imageDataUrl', 'batchNo', 'expiryDate', 'packUnit', 'packSize', 'createdAt', 'updatedAt'])
           && isValidProduct(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
@@ -583,7 +819,7 @@ service cloud.firestore {
           && hasShopProfile(userId)
           && (
             // Action: Edit product record / inline spreadsheet cell
-            incoming().diff(existing()).affectedKeys().hasOnly(['sku', 'name', 'category', 'supplierName', 'unit', 'costPrice', 'sellPrice', 'stockQty', 'reorderLevel', 'wholesalePrice', 'mrpPrice', 'barcode', 'imageDataUrl', 'batchNo', 'expiryDate', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['sku', 'name', 'category', 'supplierName', 'unit', 'costPrice', 'sellPrice', 'stockQty', 'reorderLevel', 'wholesalePrice', 'mrpPrice', 'barcode', 'imageDataUrl', 'batchNo', 'expiryDate', 'packUnit', 'packSize', 'updatedAt']) ||
             // Action: Adjust stock quantity from sale or purchase receipt
             incoming().diff(existing()).affectedKeys().hasOnly(['stockQty', 'costPrice', 'updatedAt'])
           );
@@ -626,7 +862,7 @@ service cloud.firestore {
         allow create: if isValidId(userId) && isValidId(purchaseId)
           && isOwner(userId)
           && incoming().keys().hasAll(['ownerId', 'poNo', 'date', 'supplierName', 'productId', 'sku', 'productName', 'qty', 'unitCost', 'totalCost', 'status', 'paymentStatus', 'createdAt', 'updatedAt'])
-          && incoming().keys().hasOnly(['ownerId', 'poNo', 'date', 'supplierName', 'productId', 'sku', 'productName', 'qty', 'unitCost', 'totalCost', 'status', 'paymentStatus', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'poNo', 'date', 'supplierName', 'productId', 'sku', 'productName', 'qty', 'unitCost', 'totalCost', 'status', 'paymentStatus', 'vatMode', 'vatRate', 'vatAmount', 'createdAt', 'updatedAt'])
           && isValidPurchase(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
@@ -643,7 +879,7 @@ service cloud.firestore {
             // Action: Receive or cancel purchase order / update payment
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'updatedAt']) ||
             // Action: Edit purchase order row
-            incoming().diff(existing()).affectedKeys().hasOnly(['poNo', 'date', 'supplierName', 'qty', 'unitCost', 'totalCost', 'status', 'paymentStatus', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['poNo', 'date', 'supplierName', 'qty', 'unitCost', 'totalCost', 'status', 'paymentStatus', 'vatMode', 'vatRate', 'vatAmount', 'updatedAt'])
           );
         allow delete: if isValidId(userId) && isValidId(purchaseId) && isOwner(userId) && hasShopProfile(userId);
       }
@@ -678,7 +914,7 @@ service cloud.firestore {
         allow create: if isValidId(userId) && isValidId(customerId)
           && isOwner(userId)
           && incoming().keys().hasAll(['ownerId', 'name', 'phone', 'email', 'balanceDue', 'notes', 'createdAt', 'updatedAt'])
-          && incoming().keys().hasOnly(['ownerId', 'name', 'phone', 'email', 'balanceDue', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'name', 'phone', 'email', 'balanceDue', 'creditLimit', 'notes', 'createdAt', 'updatedAt'])
           && isValidCustomer(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
@@ -690,7 +926,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && hasShopProfile(userId)
-          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'balanceDue', 'notes', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'balanceDue', 'creditLimit', 'notes', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(customerId) && isOwner(userId) && hasShopProfile(userId);
       }
 
@@ -895,7 +1131,7 @@ service cloud.firestore {
         allow create: if isValidId(userId) && isValidId(staffId)
           && isOwner(userId)
           && incoming().keys().hasAll(['ownerId', 'name', 'phone', 'email', 'role', 'active', 'notes', 'createdAt', 'updatedAt'])
-          && incoming().keys().hasOnly(['ownerId', 'name', 'phone', 'email', 'role', 'active', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'name', 'phone', 'email', 'role', 'active', 'monthlySalary', 'notes', 'createdAt', 'updatedAt'])
           && isValidStaffMember(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
@@ -907,7 +1143,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && hasShopProfile(userId)
-          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'role', 'active', 'notes', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'role', 'active', 'monthlySalary', 'notes', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(staffId) && isOwner(userId) && hasShopProfile(userId);
       }
 
@@ -946,6 +1182,254 @@ service cloud.firestore {
           && hasShopProfile(userId);
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId) && hasShopProfile(userId);
+      }
+
+      // ---- End-of-Day Cash Drawer Shift Closings / Z-Reports (Immutable) ----
+      match /shifts/{shiftId} {
+        allow get: if isValidId(userId) && isValidId(shiftId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(shiftId)
+          && isOwner(userId)
+          && incoming().keys().hasAll([
+            'ownerId', 'shiftNo', 'date', 'dateBs', 'cashierName', 'openingFloat',
+            'cashSales', 'esewaSales', 'khaltiSales', 'bankSales', 'cardSales', 'creditSales',
+            'totalSales', 'invoiceCount', 'cashPaymentsIn', 'cashPaymentsOut', 'cashExpenses',
+            'cashRefunds', 'expectedCash', 'countedCash', 'variance', 'notes', 'createdAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'shiftNo', 'date', 'dateBs', 'cashierName', 'openingFloat',
+            'cashSales', 'esewaSales', 'khaltiSales', 'bankSales', 'cardSales', 'creditSales',
+            'totalSales', 'invoiceCount', 'cashPaymentsIn', 'cashPaymentsOut', 'cashExpenses',
+            'cashRefunds', 'expectedCash', 'countedCash', 'variance', 'notes', 'createdAt'
+          ])
+          && isValidShiftClosing(incoming(), userId)
+          && incoming().createdAt == request.time
+          && hasShopProfile(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(shiftId) && isOwner(userId) && hasShopProfile(userId);
+      }
+
+      // ---- Purchase Returns / Debit Notes ----
+      match /purchaseReturns/{returnId} {
+        allow get: if isValidId(userId) && isValidId(returnId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(returnId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['ownerId', 'debitNoteNo', 'poNo', 'date', 'supplierId', 'supplierName', 'items', 'subtotal', 'taxAmount', 'totalRefund', 'refundMethod', 'accountName', 'reason', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'debitNoteNo', 'poNo', 'date', 'supplierId', 'supplierName', 'items', 'subtotal', 'taxAmount', 'totalRefund', 'refundMethod', 'accountName', 'reason', 'createdAt', 'updatedAt'])
+          && isValidPurchaseReturn(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopProfile(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(returnId) && isOwner(userId) && hasShopProfile(userId);
+      }
+
+      // ---- PDC Cheque Tracker ----
+      match /cheques/{chequeId} {
+        allow get: if isValidId(userId) && isValidId(chequeId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(chequeId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['ownerId', 'chequeNo', 'direction', 'bankName', 'issueDate', 'chequeDate', 'partyType', 'partyId', 'partyName', 'amount', 'status', 'accountId', 'accountName', 'refNo', 'clearedDate', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'chequeNo', 'direction', 'bankName', 'issueDate', 'chequeDate', 'partyType', 'partyId', 'partyName', 'amount', 'status', 'accountId', 'accountName', 'refNo', 'clearedDate', 'notes', 'createdAt', 'updatedAt'])
+          && isValidCheque(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopProfile(userId);
+        allow update: if isValidId(userId) && isValidId(chequeId)
+          && isOwner(userId)
+          && isValidCheque(incoming(), userId)
+          && existing().status != 'Cleared'
+          && existing().status != 'Void'
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasShopProfile(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'accountId', 'accountName', 'clearedDate', 'notes', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(chequeId) && isOwner(userId) && hasShopProfile(userId);
+      }
+
+      // ---- Customer Advance & Security Deposits ----
+      match /deposits/{depositId} {
+        allow get: if isValidId(userId) && isValidId(depositId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(depositId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['ownerId', 'refNo', 'date', 'customerId', 'customerName', 'kind', 'amount', 'appliedAmount', 'paymentMethod', 'accountId', 'accountName', 'status', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'refNo', 'date', 'customerId', 'customerName', 'kind', 'amount', 'appliedAmount', 'paymentMethod', 'accountId', 'accountName', 'status', 'notes', 'createdAt', 'updatedAt'])
+          && isValidCustomerDeposit(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopProfile(userId);
+        allow update: if isValidId(userId) && isValidId(depositId)
+          && isOwner(userId)
+          && isValidCustomerDeposit(incoming(), userId)
+          && existing().status != 'Refunded'
+          && existing().status != 'Applied'
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasShopProfile(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['appliedAmount', 'status', 'notes', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(depositId) && isOwner(userId) && hasShopProfile(userId);
+      }
+
+      // ---- Delivery Challans ----
+      match /challans/{challanId} {
+        allow get: if isValidId(userId) && isValidId(challanId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(challanId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['ownerId', 'challanNo', 'date', 'customerId', 'customerName', 'deliveryAddress', 'items', 'discount', 'taxAmount', 'totalAmount', 'status', 'invoicedNo', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'challanNo', 'date', 'customerId', 'customerName', 'deliveryAddress', 'items', 'discount', 'taxAmount', 'totalAmount', 'status', 'invoicedNo', 'notes', 'createdAt', 'updatedAt'])
+          && isValidDeliveryChallan(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopProfile(userId);
+        allow update: if isValidId(userId) && isValidId(challanId)
+          && isOwner(userId)
+          && isValidDeliveryChallan(incoming(), userId)
+          && existing().status != 'Invoiced'
+          && existing().status != 'Cancelled'
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasShopProfile(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'invoicedNo', 'deliveryAddress', 'notes', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(challanId) && isOwner(userId) && hasShopProfile(userId);
+      }
+
+      // ---- Recurring Invoice Templates ----
+      match /recurring/{recurringId} {
+        allow get: if isValidId(userId) && isValidId(recurringId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(recurringId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['ownerId', 'templateName', 'customerId', 'customerName', 'items', 'discount', 'taxRate', 'taxAmount', 'totalAmount', 'dayMode', 'dayOfMonth', 'nextRunDate', 'lastRunDate', 'active', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'templateName', 'customerId', 'customerName', 'items', 'discount', 'taxRate', 'taxAmount', 'totalAmount', 'dayMode', 'dayOfMonth', 'nextRunDate', 'lastRunDate', 'active', 'notes', 'createdAt', 'updatedAt'])
+          && isValidRecurringInvoice(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopProfile(userId);
+        allow update: if isValidId(userId) && isValidId(recurringId)
+          && isOwner(userId)
+          && isValidRecurringInvoice(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasShopProfile(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['templateName', 'dayMode', 'dayOfMonth', 'nextRunDate', 'lastRunDate', 'active', 'notes', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(recurringId) && isOwner(userId) && hasShopProfile(userId);
+      }
+
+      // ---- Stock Adjustment Logs (Immutable) ----
+      match /stockAdjustments/{adjustmentId} {
+        allow get: if isValidId(userId) && isValidId(adjustmentId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(adjustmentId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['ownerId', 'refNo', 'date', 'productId', 'sku', 'productName', 'direction', 'reason', 'qty', 'unit', 'prevStock', 'newStock', 'notes', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'refNo', 'date', 'productId', 'sku', 'productName', 'direction', 'reason', 'qty', 'unit', 'prevStock', 'newStock', 'notes', 'createdAt'])
+          && isValidStockAdjustment(incoming(), userId)
+          && incoming().createdAt == request.time
+          && hasShopProfile(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(adjustmentId) && isOwner(userId) && hasShopProfile(userId);
+      }
+
+      // ---- Double-Entry Journal Vouchers (Immutable; delete to reverse) ----
+      match /journals/{journalId} {
+        allow get: if isValidId(userId) && isValidId(journalId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(journalId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['ownerId', 'voucherNo', 'date', 'narration', 'lines', 'totalDebit', 'totalCredit', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'voucherNo', 'date', 'narration', 'lines', 'totalDebit', 'totalCredit', 'createdAt', 'updatedAt'])
+          && isValidJournalEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopProfile(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(journalId) && isOwner(userId) && hasShopProfile(userId);
+      }
+
+      // ---- Staff Salary Advances ----
+      match /staffAdvances/{advanceId} {
+        allow get: if isValidId(userId) && isValidId(advanceId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(advanceId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['ownerId', 'refNo', 'date', 'staffId', 'staffName', 'amount', 'paymentMethod', 'accountName', 'status', 'recoveredInRunId', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'refNo', 'date', 'staffId', 'staffName', 'amount', 'paymentMethod', 'accountName', 'status', 'recoveredInRunId', 'notes', 'createdAt', 'updatedAt'])
+          && isValidStaffAdvance(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopProfile(userId);
+        allow update: if isValidId(userId) && isValidId(advanceId)
+          && isOwner(userId)
+          && isValidStaffAdvance(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasShopProfile(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'recoveredInRunId', 'notes', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(advanceId) && isOwner(userId) && hasShopProfile(userId);
+      }
+
+      // ---- Monthly Payroll Runs ----
+      match /payrollRuns/{runId} {
+        allow get: if isValidId(userId) && isValidId(runId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(runId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['ownerId', 'runNo', 'periodBs', 'date', 'items', 'totalGross', 'totalAdvances', 'totalTds', 'totalNet', 'status', 'paymentMethod', 'accountName', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'runNo', 'periodBs', 'date', 'items', 'totalGross', 'totalAdvances', 'totalTds', 'totalNet', 'status', 'paymentMethod', 'accountName', 'notes', 'createdAt', 'updatedAt'])
+          && isValidPayrollRun(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopProfile(userId);
+        allow update: if isValidId(userId) && isValidId(runId)
+          && isOwner(userId)
+          && isValidPayrollRun(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasShopProfile(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentMethod', 'accountName', 'notes', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(runId) && isOwner(userId) && hasShopProfile(userId);
+      }
+
+      // ---- TDS Deduction Register ----
+      match /tdsEntries/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(entryId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['ownerId', 'refNo', 'date', 'periodBs', 'payeeName', 'payeePan', 'category', 'baseAmount', 'tdsRate', 'tdsAmount', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'refNo', 'date', 'periodBs', 'payeeName', 'payeePan', 'category', 'baseAmount', 'tdsRate', 'tdsAmount', 'notes', 'createdAt', 'updatedAt'])
+          && isValidTdsEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopProfile(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId) && hasShopProfile(userId);
+      }
+
+      // ---- Tax Payment / Filing Deposit Logs ----
+      match /taxPayments/{paymentId} {
+        allow get: if isValidId(userId) && isValidId(paymentId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(paymentId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['ownerId', 'voucherNo', 'date', 'periodBs', 'kind', 'amount', 'paymentMethod', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'voucherNo', 'date', 'periodBs', 'kind', 'amount', 'paymentMethod', 'notes', 'createdAt', 'updatedAt'])
+          && isValidTaxPayment(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopProfile(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(paymentId) && isOwner(userId) && hasShopProfile(userId);
       }
     }
 

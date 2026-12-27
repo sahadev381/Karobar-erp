@@ -114,3 +114,58 @@ export function buildOrderStatusWhatsAppHref(params: {
     ? `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`
     : `https://wa.me/?text=${encodeURIComponent(msg)}`;
 }
+
+export function buildPosReceiptWhatsAppHref(params: {
+  shopName: string;
+  shopPhone?: string;
+  panVatNo?: string;
+  invoiceNo: string;
+  dateAd: string;
+  dateBs?: string;
+  customerName: string;
+  customerPhone?: string;
+  items: { name: string; qty: number; unitPrice: number; total: number }[];
+  subtotal: number;
+  discount: number;
+  taxAmount: number;
+  total: number;
+  paidAmount?: number;
+  dueAmount?: number;
+  paymentMethod: string;
+  footerNote?: string;
+}): string {
+  const lines = params.items.map(
+    (it, idx) =>
+      `${idx + 1}. ${it.name} — ${it.qty} × ${formatMoney(it.unitPrice, 'NPR')} = ${formatMoney(it.total, 'NPR')}`
+  );
+  const msg = [
+    `*${params.shopName}*`,
+    params.panVatNo ? `PAN/VAT: ${params.panVatNo}` : '',
+    params.shopPhone ? `Tel: ${params.shopPhone}` : '',
+    `Receipt: *${params.invoiceNo}*`,
+    `Date: ${params.dateAd}${params.dateBs ? ` (${params.dateBs})` : ''}`,
+    `Customer: ${params.customerName}`,
+    '',
+    ...lines,
+    '',
+    `Subtotal: ${formatMoney(params.subtotal, 'NPR')}`,
+    params.discount > 0 ? `Discount: -${formatMoney(params.discount, 'NPR')}` : '',
+    params.taxAmount > 0 ? `VAT: ${formatMoney(params.taxAmount, 'NPR')}` : '',
+    `*Grand Total: ${formatMoney(params.total, 'NPR')}*`,
+    `Payment: ${params.paymentMethod}`,
+    typeof params.paidAmount === 'number' ? `Paid: ${formatMoney(params.paidAmount, 'NPR')}` : '',
+    typeof params.dueAmount === 'number' && params.dueAmount > 0.01
+      ? `Balance Due: ${formatMoney(params.dueAmount, 'NPR')}`
+      : '',
+    '',
+    params.footerNote || 'Thank you for shopping with us!',
+  ]
+    .filter((line, idx, arr) => line !== '' || (idx > 0 && arr[idx - 1] !== ''))
+    .join('\n')
+    .trim();
+
+  const digits = normalizeNepalPhone(params.customerPhone);
+  return digits
+    ? `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`
+    : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+}

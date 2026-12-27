@@ -9,7 +9,7 @@ import {
   Tooltip,
   Cell,
 } from 'recharts';
-import { ArrowRight, Plus, Upload, Database, MessageCircle, MessageSquareText } from 'lucide-react';
+import { ArrowRight, Plus, Upload, Database, MessageCircle, MessageSquareText, FileCheck2, HandCoins, ClipboardList, Repeat } from 'lucide-react';
 import {
   CurrencyCode,
   Customer,
@@ -37,6 +37,10 @@ interface DashboardViewProps {
   seeding: boolean;
   restockDueCount?: number;
   overdueSmsDueCount?: number;
+  chequesDueCount?: number;
+  openDepositsCount?: number;
+  unbilledChallansCount?: number;
+  dueRecurringCount?: number;
   onOpenRestockReminders?: () => void;
   onOpenSmsReminders?: () => void;
   onSeedSample: () => void;
@@ -66,6 +70,10 @@ export function DashboardView({
   seeding,
   restockDueCount = 0,
   overdueSmsDueCount = 0,
+  chequesDueCount = 0,
+  openDepositsCount = 0,
+  unbilledChallansCount = 0,
+  dueRecurringCount = 0,
   onOpenRestockReminders,
   onOpenSmsReminders,
   onSeedSample,
@@ -316,6 +324,73 @@ export function DashboardView({
             </span>
           </button>
         </section>
+
+        {(chequesDueCount > 0 || openDepositsCount > 0 || unbilledChallansCount > 0 || dueRecurringCount > 0) && (
+          <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+                {t('ध्यान दिनुपर्ने कामहरू', 'Needs Attention')}
+              </p>
+              <span className="text-[11px] font-mono text-slate-400">
+                {chequesDueCount + openDepositsCount + unbilledChallansCount + dueRecurringCount}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 text-xs">
+              {chequesDueCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('cheques')}
+                  className="px-4 py-3 flex items-center justify-between gap-2 hover:bg-slate-50 text-left transition-colors"
+                >
+                  <span className="flex items-center gap-2 text-slate-700 font-medium">
+                    <FileCheck2 className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>{t('PDC चेक बाँकी', 'PDC Cheques Due')}</span>
+                  </span>
+                  <span className="font-mono font-bold tabular-nums text-amber-800">{chequesDueCount}</span>
+                </button>
+              )}
+              {openDepositsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('deposits')}
+                  className="px-4 py-3 flex items-center justify-between gap-2 hover:bg-slate-50 text-left transition-colors"
+                >
+                  <span className="flex items-center gap-2 text-slate-700 font-medium">
+                    <HandCoins className="w-4 h-4 text-sky-600 shrink-0" />
+                    <span>{t('खुला अग्रिम/धरौटी', 'Open Deposits')}</span>
+                  </span>
+                  <span className="font-mono font-bold tabular-nums text-sky-800">{openDepositsCount}</span>
+                </button>
+              )}
+              {unbilledChallansCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('challans')}
+                  className="px-4 py-3 flex items-center justify-between gap-2 hover:bg-slate-50 text-left transition-colors"
+                >
+                  <span className="flex items-center gap-2 text-slate-700 font-medium">
+                    <ClipboardList className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>{t('चालान (बिल बाँकी)', 'Unbilled Challans')}</span>
+                  </span>
+                  <span className="font-mono font-bold tabular-nums text-amber-800">{unbilledChallansCount}</span>
+                </button>
+              )}
+              {dueRecurringCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('recurring')}
+                  className="px-4 py-3 flex items-center justify-between gap-2 hover:bg-slate-50 text-left transition-colors"
+                >
+                  <span className="flex items-center gap-2 text-slate-700 font-medium">
+                    <Repeat className="w-4 h-4 text-[#107c41] shrink-0" />
+                    <span>{t('दोहोरिने बिल बाँकी', 'Recurring Due')}</span>
+                  </span>
+                  <span className="font-mono font-bold tabular-nums text-[#0d6835]">{dueRecurringCount}</span>
+                </button>
+              )}
+            </div>
+          </section>
+        )}
 
         {(expiryAlerts.expired.length > 0 || expiryAlerts.near.length > 0) && (
           <section className="px-4 py-3 bg-amber-50 border border-amber-200 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs">

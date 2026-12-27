@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, Download, Printer, X } from 'lucide-react';
+import { Search, Download, Printer, X, Calculator } from 'lucide-react';
 import {
   BillTemplate,
   CurrencyCode,
@@ -17,6 +17,8 @@ import { exportSheetFile } from '../lib/excelIO';
 import { formatDisplayDate } from '../lib/nepaliDate';
 import { BillPreview } from './BillPreview';
 import { DualDatePicker } from './DualDatePicker';
+import { ShiftClosingModal } from './ShiftClosingModal';
+import { useLanguage } from '../context/LanguageContext';
 
 type DaybookType = 'all' | 'Sale' | 'Purchase' | 'Expense' | 'Payment' | 'Return';
 
@@ -35,6 +37,7 @@ interface DaybookEntry {
 }
 
 interface DaybookSheetProps {
+  uid: string;
   shopName: string;
   currency: CurrencyCode;
   displayDateMode?: DateDisplayMode;
@@ -45,6 +48,7 @@ interface DaybookSheetProps {
   salesReturns?: SalesReturn[];
   customers: Customer[];
   billTemplate: BillTemplate;
+  onNotify?: (msg: string) => void;
 }
 
 function offsetDate(days: number): string {
@@ -54,6 +58,7 @@ function offsetDate(days: number): string {
 }
 
 export function DaybookSheet({
+  uid,
   shopName,
   currency,
   displayDateMode = 'ad_bs',
@@ -64,12 +69,15 @@ export function DaybookSheet({
   salesReturns = [],
   customers,
   billTemplate,
+  onNotify,
 }: DaybookSheetProps) {
+  const { t } = useLanguage();
   const [dateMode, setDateMode] = useState<'single' | 'all'>('single');
   const [selectedDate, setSelectedDate] = useState(todayIso());
   const [typeFilter, setTypeFilter] = useState<DaybookType>('all');
   const [search, setSearch] = useState('');
   const [billInvoiceNo, setBillInvoiceNo] = useState<string | null>(null);
+  const [shiftModalOpen, setShiftModalOpen] = useState(false);
 
   const allEntries = useMemo<DaybookEntry[]>(() => {
     const list: DaybookEntry[] = [];
@@ -307,7 +315,15 @@ export function DaybookSheet({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShiftModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0d6835] bg-[#e8f4ed] hover:bg-[#d7ebdf] border border-[#cde6d7] rounded-md whitespace-nowrap"
+          >
+            <Calculator className="w-3.5 h-3.5" />
+            {t('सिफ्ट बन्द / Z-रिपोर्ट', 'Close Shift / Z-Report')}
+          </button>
           <button
             type="button"
             onClick={() => handleExport('csv')}
@@ -330,13 +346,13 @@ export function DaybookSheet({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
           >
             <Printer className="w-3.5 h-3.5" />
-            Print Daybook
+            {t('डेबुक प्रिन्ट', 'Print Daybook')}
           </button>
         </div>
       </div>
 
       {/* Print Header */}
-      <div className="hidden print:block px-6 pt-6 pb-3 border-b border-slate-300">
+      <div className={shiftModalOpen ? 'hidden' : 'hidden print:block px-6 pt-6 pb-3 border-b border-slate-300'}>
         <h1 className="text-lg font-bold text-slate-900">{shopName} — Daily Daybook</h1>
         <p className="text-xs text-slate-600 font-mono mt-0.5">
           Period: {dateMode === 'single' ? selectedDate : 'All Recorded Dates'}
@@ -344,7 +360,7 @@ export function DaybookSheet({
       </div>
 
       {/* Daybook Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 bg-white border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 shrink-0">
+      <div className={`${shiftModalOpen ? 'no-print ' : ''}grid grid-cols-2 lg:grid-cols-4 bg-white border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 shrink-0`}>
         <div className="px-4 py-3">
           <p className="text-[11px] font-medium text-slate-500">Opening Balance</p>
           <p className="mt-0.5 text-base font-bold font-mono tabular-nums text-slate-800">
@@ -389,7 +405,7 @@ export function DaybookSheet({
       </div>
 
       {/* Daybook Register Table */}
-      <div className="flex-1 overflow-auto">
+      <div className={shiftModalOpen ? 'no-print flex-1 overflow-auto' : 'flex-1 overflow-auto'}>
         {rowsWithRunning.length === 0 ? (
           <div className="h-full flex items-center justify-center p-10 text-center">
             <div className="max-w-sm">
@@ -551,6 +567,29 @@ export function DaybookSheet({
             </div>
           </div>
         </div>
+      )}
+
+      {shiftModalOpen && (
+        <ShiftClosingModal
+          uid={uid}
+          shopName={shopName}
+          currency={currency}
+          billTemplate={billTemplate}
+          sales={sales}
+          payments={payments}
+          expenses={expenses}
+          salesReturns={salesReturns}
+          defaultDate={dateMode === 'single' ? selectedDate : todayIso()}
+          onClose={() => setShiftModalOpen(false)}
+          onSaved={(saved) =>
+            onNotify?.(
+              t(
+                `सिफ्ट बन्द ${saved.shiftNo} सेभ भयो।`,
+                `Shift closing ${saved.shiftNo} saved.`
+              )
+            )
+          }
+        />
       )}
     </div>
   );

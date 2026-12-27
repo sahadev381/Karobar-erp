@@ -3,53 +3,93 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth, signOutUser } from './lib/firebase';
 import {
   AccountInput,
+  ChallanInput,
+  ChequeInput,
+  CustomerDepositInput,
   EstimateInput,
+  JournalEntryInput,
   MultiSaleHeaderInput,
   MultiSaleLineInput,
   PaymentInput,
+  PayrollRunInput,
   ProductInput,
   PurchaseInput,
+  PurchaseReturnInput,
+  RecurringInvoiceInput,
   SalesReturnInput,
+  StaffAdvanceInput,
   StaffInput,
+  StockAdjustmentInput,
+  TaxPaymentInput,
+  TdsEntryInput,
+  applyCustomerDeposit,
   batchImportExpenses,
   batchImportProducts,
   batchImportSales,
   createAccount,
+  createChallan,
+  createCheque,
   createCustomer,
+  createCustomerDeposit,
   createEstimate,
   createExpense,
+  createJournalEntry,
   createMultiItemSale,
   createPayment,
+  createPayrollRun,
   createProduct,
   createPurchase,
+  createPurchaseReturn,
+  createRecurringInvoice,
   createSalesReturn,
+  createStaffAdvance,
   createStaffMember,
+  createStockAdjustment,
   createSupplier,
+  createTaxPayment,
+  createTdsEntry,
   deleteAccount,
+  deleteChallan,
+  deleteCheque,
   deleteCustomer,
+  deleteCustomerDeposit,
   deleteEstimate,
   deleteExpense,
+  deleteJournalEntry,
   deletePayment,
+  deletePayrollRun,
   deleteProduct,
   deletePurchase,
+  deletePurchaseReturn,
+  deleteRecurringInvoice,
   deleteSale,
   deleteSalesReturn,
+  deleteStaffAdvance,
   deleteStaffMember,
+  deleteStockAdjustment,
   deleteSupplier,
+  deleteTaxPayment,
+  deleteTdsEntry,
   ensureShopProfile,
   fetchAllWorkbookData,
   fetchBillTemplate,
+  refundCustomerDeposit,
   saveBillTemplate,
   saveScratchCell,
   seedSampleRetailData,
   transferBetweenAccounts,
+  updateChallanStatus,
+  updateChequeStatus,
   updateCustomer,
   updateEstimateStatus,
   updateExpense,
+  updatePayrollRunStatus,
   updateProduct,
   updatePurchaseStatus,
+  updateRecurringInvoice,
   updateSaleStatus,
   updateShopSettings,
+  updateStaffAdvanceStatus,
   updateStaffMember,
   updateSupplier,
 } from './lib/erpService';
@@ -57,18 +97,26 @@ import { exportFullWorkbook } from './lib/excelIO';
 import {
   Account,
   BillTemplate,
+  Cheque,
+  ChequeStatus,
   CurrencyCode,
   Customer,
+  CustomerDeposit,
   DEFAULT_SHOP_PREFS,
+  DeliveryChallan,
   Estimate,
   Expense,
+  JournalEntry,
+  RecurringInvoice,
   PartyType,
   Payment,
   PaymentDirection,
   PaymentMethod,
   PaymentStatus,
+  PayrollRun,
   Product,
   Purchase,
+  PurchaseReturn,
   PurchaseStatus,
   ROLE_ALLOWED_SHEETS,
   Sale,
@@ -78,11 +126,16 @@ import {
   SheetId,
   ShopPrefs,
   ShopProfile,
+  StaffAdvance,
   StaffMember,
   StaffRole,
+  StockAdjustment,
   Supplier,
+  TaxPayment,
+  TdsEntry,
   computeMetrics,
   createDefaultBillTemplate,
+  formatMoney,
   makeSafeId,
   todayIso,
 } from './types/erp';
@@ -114,15 +167,21 @@ import { ActiveCellInfo } from './components/SpreadsheetGrid';
 import { DashboardView } from './components/DashboardView';
 import { DaybookSheet } from './components/DaybookSheet';
 import { ReportsView } from './components/ReportsView';
+import { IrdRegisterSheet } from './components/IrdRegisterSheet';
 import { PosView } from './components/PosView';
 import { InventorySheet } from './components/InventorySheet';
 import { NewSaleModal, SalesSheet } from './components/SalesSheet';
 import { EstimatesSheet } from './components/EstimatesSheet';
+import { ChallansSheet } from './components/ChallansSheet';
+import { RecurringSheet } from './components/RecurringSheet';
 import { PurchasesSheet } from './components/PurchasesSheet';
 import { ExpensesSheet } from './components/ExpensesSheet';
 import { CustomersSheet, SuppliersSheet } from './components/PartiesSheet';
 import { PaymentsSheet, RecordPaymentModal } from './components/PaymentsSheet';
+import { ChequesSheet } from './components/ChequesSheet';
+import { DepositsSheet } from './components/DepositsSheet';
 import { AccountsSheet } from './components/AccountsSheet';
+import { JournalsSheet } from './components/JournalsSheet';
 import { PartyLedgerModal } from './components/PartyLedgerModal';
 import { BillDesignerSheet } from './components/BillDesignerSheet';
 import { StorefrontBuilderSheet } from './components/StorefrontBuilderSheet';
@@ -131,6 +190,8 @@ import { PublicWebShop } from './components/PublicWebShop';
 import { FormulaSheet } from './components/FormulaSheet';
 import { StaffRolesSheet } from './components/StaffRolesSheet';
 import { ExcelImportModal } from './components/ExcelImportModal';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { OpsAlertItem } from './components/OpsAlertsBell';
 import { SettingsModal } from './components/SettingsModal';
 import { RestockRemindersModal } from './components/RestockRemindersModal';
 import { SmsRemindersModal } from './components/SmsRemindersModal';
@@ -199,12 +260,23 @@ function RetailErpApp() {
   const [sales, setSales] = useState<Sale[]>([]);
   const [salesReturns, setSalesReturns] = useState<SalesReturn[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [purchaseReturns, setPurchaseReturns] = useState<PurchaseReturn[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [cheques, setCheques] = useState<Cheque[]>([]);
+  const [deposits, setDeposits] = useState<CustomerDeposit[]>([]);
+  const [challans, setChallans] = useState<DeliveryChallan[]>([]);
+  const [recurring, setRecurring] = useState<RecurringInvoice[]>([]);
   const [estimates, setEstimates] = useState<Estimate[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [stockAdjustments, setStockAdjustments] = useState<StockAdjustment[]>([]);
+  const [journals, setJournals] = useState<JournalEntry[]>([]);
+  const [staffAdvances, setStaffAdvances] = useState<StaffAdvance[]>([]);
+  const [payrollRuns, setPayrollRuns] = useState<PayrollRun[]>([]);
+  const [tdsEntries, setTdsEntries] = useState<TdsEntry[]>([]);
+  const [taxPayments, setTaxPayments] = useState<TaxPayment[]>([]);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [scratchCells, setScratchCells] = useState<ScratchCell[]>([]);
   const [billTemplate, setBillTemplate] = useState<BillTemplate>(() => createDefaultBillTemplate());
@@ -217,6 +289,7 @@ function RetailErpApp() {
   const [activeCell, setActiveCell] = useState<ActiveCellInfo | null>(null);
 
   const [showImport, setShowImport] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showNewSale, setShowNewSale] = useState(false);
   const [paymentModal, setPaymentModal] = useState<{
@@ -277,12 +350,23 @@ function RetailErpApp() {
       setSales(data.sales);
       setSalesReturns(data.salesReturns);
       setPurchases(data.purchases);
+      setPurchaseReturns(data.purchaseReturns);
       setExpenses(data.expenses);
       setCustomers(data.customers);
       setSuppliers(data.suppliers);
       setPayments(data.payments);
+      setCheques(data.cheques);
+      setDeposits(data.deposits);
+      setChallans(data.challans);
+      setRecurring(data.recurring);
       setEstimates(data.estimates);
       setAccounts(data.accounts);
+      setStockAdjustments(data.stockAdjustments);
+      setJournals(data.journals);
+      setStaffAdvances(data.staffAdvances);
+      setPayrollRuns(data.payrollRuns);
+      setTdsEntries(data.tdsEntries);
+      setTaxPayments(data.taxPayments);
       setStaff(data.staff);
       setScratchCells(data.scratchCells);
       setBillTemplate(savedBill);
@@ -326,12 +410,23 @@ function RetailErpApp() {
       setSales([]);
       setSalesReturns([]);
       setPurchases([]);
+      setPurchaseReturns([]);
       setExpenses([]);
       setCustomers([]);
       setSuppliers([]);
       setPayments([]);
+      setCheques([]);
+      setDeposits([]);
+      setChallans([]);
+      setRecurring([]);
       setEstimates([]);
       setAccounts([]);
+      setStockAdjustments([]);
+      setJournals([]);
+      setStaffAdvances([]);
+      setPayrollRuns([]);
+      setTdsEntries([]);
+      setTaxPayments([]);
       setStaff([]);
       setScratchCells([]);
       setStorefrontDraft(null);
@@ -502,6 +597,34 @@ function RetailErpApp() {
     setActiveCell(null);
   }, [activeSheet]);
 
+  useEffect(() => {
+    if (!user) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowSearch(true);
+        return;
+      }
+      if (e.key === '/' && !e.metaKey && !e.ctrlKey) {
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName?.toLowerCase();
+        if (
+          tag === 'input' ||
+          tag === 'textarea' ||
+          tag === 'select' ||
+          target?.isContentEditable
+        ) {
+          return;
+        }
+        e.preventDefault();
+        setShowSearch(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [user]);
+
   const handleChangeRole = (nextRole: StaffRole) => {
     setActiveRole(nextRole);
     try {
@@ -558,31 +681,144 @@ function RetailErpApp() {
     notify(`${overdueSmsDueCount} ग्राहकलाई उधारो SMS रिमाइन्डर पठाउन तयार छ।`);
   }, [authReady, user, loadingData, smsSettings.enabled, smsSettings.autoPromptOnOpen, overdueSmsDueCount, notify]);
 
+  const todayDate = todayIso();
+  const chequesDueCount = useMemo(
+    () => cheques.filter((c) => c.status === 'Pending' || c.status === 'Deposited').length,
+    [cheques]
+  );
+  const openDepositsCount = useMemo(
+    () => deposits.filter((d) => d.status === 'Open' || d.status === 'Partially Applied').length,
+    [deposits]
+  );
+  const unbilledChallansCount = useMemo(
+    () => challans.filter((c) => c.status === 'Delivered').length,
+    [challans]
+  );
+  const dueRecurringCount = useMemo(
+    () => recurring.filter((r) => r.active && r.nextRunDate <= todayDate).length,
+    [recurring, todayDate]
+  );
+
+  const opsAlerts = useMemo<OpsAlertItem[]>(() => {
+    const items: OpsAlertItem[] = [];
+    if (metrics.outOfStockCount > 0) {
+      items.push({
+        id: `oos:${metrics.outOfStockCount}`,
+        sheet: 'inventory',
+        title: `${metrics.outOfStockCount} out-of-stock SKU${metrics.outOfStockCount === 1 ? '' : 's'}`,
+        detail: 'Restock or adjust inventory counts before counter billing.',
+        tone: 'red',
+        icon: 'stock',
+      });
+    }
+    if (metrics.lowStockCount > 0) {
+      items.push({
+        id: `low:${metrics.lowStockCount}`,
+        sheet: 'inventory',
+        title: `${metrics.lowStockCount} low-stock SKU${metrics.lowStockCount === 1 ? '' : 's'}`,
+        detail: 'At or below reorder level.',
+        tone: 'amber',
+        icon: 'stock',
+      });
+    }
+    const threeDaysAhead = new Date();
+    threeDaysAhead.setDate(threeDaysAhead.getDate() + 3);
+    const soonIso = threeDaysAhead.toISOString().slice(0, 10);
+    const urgentCheques = cheques.filter(
+      (c) =>
+        (c.status === 'Pending' || c.status === 'Deposited') &&
+        Boolean(c.chequeDate) &&
+        c.chequeDate <= soonIso
+    );
+    if (urgentCheques.length > 0) {
+      const overdueCount = urgentCheques.filter((c) => c.chequeDate < todayDate).length;
+      items.push({
+        id: `cheques:${urgentCheques.length}:${overdueCount}`,
+        sheet: 'cheques',
+        title: `${urgentCheques.length} cheque${urgentCheques.length === 1 ? '' : 's'} due soon${overdueCount > 0 ? ` (${overdueCount} overdue)` : ''}`,
+        detail: 'Pending or deposited PDCs due within 3 days.',
+        tone: overdueCount > 0 ? 'red' : 'amber',
+        icon: 'cheque',
+      });
+    }
+    if (dueRecurringCount > 0) {
+      items.push({
+        id: `recurring:${dueRecurringCount}:${todayDate}`,
+        sheet: 'recurring',
+        title: `${dueRecurringCount} recurring bill${dueRecurringCount === 1 ? '' : 's'} due`,
+        detail: 'Ready to generate invoices today.',
+        tone: 'blue',
+        icon: 'recurring',
+      });
+    }
+    if (unbilledChallansCount > 0) {
+      items.push({
+        id: `challans:${unbilledChallansCount}`,
+        sheet: 'challans',
+        title: `${unbilledChallansCount} delivered challan${unbilledChallansCount === 1 ? '' : 's'} unbilled`,
+        detail: 'Convert delivered challans into sales invoices.',
+        tone: 'blue',
+        icon: 'challan',
+      });
+    }
+    const dueCustomers = customers.filter((c) => c.balanceDue > 0);
+    if (dueCustomers.length > 0) {
+      const totalDue = dueCustomers.reduce((acc, c) => acc + c.balanceDue, 0);
+      items.push({
+        id: `dues:${dueCustomers.length}:${Math.round(totalDue)}`,
+        sheet: 'customers',
+        title: `${dueCustomers.length} customer${dueCustomers.length === 1 ? '' : 's'} with open dues`,
+        detail: `Total receivable: ${formatMoney(totalDue, 'NPR')}`,
+        tone: 'amber',
+        icon: 'dues',
+      });
+    }
+    return items;
+  }, [
+    metrics.outOfStockCount,
+    metrics.lowStockCount,
+    cheques,
+    todayDate,
+    dueRecurringCount,
+    unbilledChallansCount,
+    customers,
+  ]);
+
   const sheetCounts: Partial<Record<SheetId, number>> = useMemo(
     () => ({
       inventory: products.length,
       sales: uniqueInvoiceCount,
       estimates: estimates.length,
+      challans: unbilledChallansCount,
+      recurring: dueRecurringCount,
       'online-orders': newOrderCount,
       purchases: purchases.length,
       expenses: expenses.length,
       customers: customers.length,
       suppliers: suppliers.length,
       payments: payments.length,
+      cheques: chequesDueCount,
+      deposits: openDepositsCount,
       accounts: accounts.length,
+      journals: journals.length,
       staff: staff.length,
     }),
     [
       products.length,
       uniqueInvoiceCount,
       estimates.length,
+      unbilledChallansCount,
+      dueRecurringCount,
       newOrderCount,
       purchases.length,
       expenses.length,
       customers.length,
       suppliers.length,
       payments.length,
+      chequesDueCount,
+      openDepositsCount,
       accounts.length,
+      journals.length,
       staff.length,
     ]
   );
@@ -808,12 +1044,14 @@ function RetailErpApp() {
     name: string;
     phone: string;
     balanceDue?: number;
+    creditLimit?: number;
   }): Promise<Customer> => {
     const cleanInput = {
       name: input.name.trim(),
       phone: input.phone.trim(),
       email: '',
       balanceDue: Math.max(0, Number(input.balanceDue) || 0),
+      creditLimit: input.creditLimit && input.creditLimit > 0 ? Math.max(0, Number(input.creditLimit)) : undefined,
       notes: '',
     };
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -887,6 +1125,163 @@ function RetailErpApp() {
     notify(`Deleted credit note ${ret.creditNoteNo}.`);
   };
 
+  const handleCreatePurchaseReturn = async (
+    input: PurchaseReturnInput,
+    opts: { linkedSupplier?: Supplier; linkedAccount?: Account }
+  ) => {
+    const productsById = new Map(products.map((p) => [p.id, p]));
+    const res = await createPurchaseReturn(uid, input, {
+      productsById,
+      linkedSupplier: opts.linkedSupplier,
+      linkedAccount: opts.linkedAccount,
+    });
+    setPurchaseReturns((prev) => [res.purchaseReturn, ...prev]);
+    if (Object.keys(res.stockDeducted).length > 0) {
+      setProducts((prev) =>
+        prev.map((p) =>
+          res.stockDeducted[p.id]
+            ? { ...p, stockQty: Math.max(0, Math.round((p.stockQty - res.stockDeducted[p.id]) * 100) / 100) }
+            : p
+        )
+      );
+    }
+    if (opts.linkedSupplier && res.supplierNextBalance !== undefined) {
+      setSuppliers((prev) =>
+        prev.map((s) => (s.id === opts.linkedSupplier!.id ? { ...s, balanceOwed: res.supplierNextBalance! } : s))
+      );
+    }
+    if (opts.linkedAccount && res.accountNextBalance !== undefined) {
+      setAccounts((prev) =>
+        prev.map((a) => (a.id === opts.linkedAccount!.id ? { ...a, balance: res.accountNextBalance! } : a))
+      );
+    }
+    notify(`Issued debit note ${res.purchaseReturn.debitNoteNo} & deducted stock.`);
+  };
+
+  const handleDeletePurchaseReturn = async (ret: PurchaseReturn) => {
+    await deletePurchaseReturn(uid, ret.id);
+    setPurchaseReturns((prev) => prev.filter((r) => r.id !== ret.id));
+    notify(`Deleted debit note ${ret.debitNoteNo}.`);
+  };
+
+  const handleCreateCheque = async (input: ChequeInput) => {
+    const created = await createCheque(uid, input);
+    setCheques((prev) => [created, ...prev]);
+    notify(`Logged ${created.direction.toLowerCase()} cheque ${created.chequeNo}.`);
+  };
+
+  const handleUpdateChequeStatus = async (
+    cheque: Cheque,
+    nextStatus: ChequeStatus,
+    opts?: {
+      clearedDate?: string;
+      notes?: string;
+      linkedAccount?: Account;
+      linkedCustomer?: Customer;
+      linkedSupplier?: Supplier;
+      postBalances?: boolean;
+    }
+  ) => {
+    const res = await updateChequeStatus(uid, cheque, nextStatus, opts);
+    setCheques((prev) =>
+      prev.map((c) =>
+        c.id === cheque.id
+          ? {
+              ...c,
+              status: nextStatus,
+              clearedDate: res.clearedDate,
+              notes: opts?.notes ?? c.notes,
+              accountId: opts?.linkedAccount?.id ?? c.accountId,
+              accountName: opts?.linkedAccount?.name ?? c.accountName,
+            }
+          : c
+      )
+    );
+    if (opts?.linkedAccount && res.accountNextBalance !== undefined) {
+      setAccounts((prev) =>
+        prev.map((a) => (a.id === opts.linkedAccount!.id ? { ...a, balance: res.accountNextBalance! } : a))
+      );
+    }
+    if (opts?.linkedCustomer && res.customerNextBalance !== undefined) {
+      setCustomers((prev) =>
+        prev.map((c) => (c.id === opts.linkedCustomer!.id ? { ...c, balanceDue: res.customerNextBalance! } : c))
+      );
+    }
+    if (opts?.linkedSupplier && res.supplierNextBalance !== undefined) {
+      setSuppliers((prev) =>
+        prev.map((s) => (s.id === opts.linkedSupplier!.id ? { ...s, balanceOwed: res.supplierNextBalance! } : s))
+      );
+    }
+    notify(`Cheque ${cheque.chequeNo} marked ${nextStatus}.`);
+  };
+
+  const handleDeleteCheque = async (cheque: Cheque) => {
+    await deleteCheque(uid, cheque.id);
+    setCheques((prev) => prev.filter((c) => c.id !== cheque.id));
+    notify(`Deleted cheque ${cheque.chequeNo}.`);
+  };
+
+  const handleCreateDeposit = async (input: CustomerDepositInput, linkedAccount?: Account) => {
+    const res = await createCustomerDeposit(uid, input, linkedAccount);
+    setDeposits((prev) => [res.deposit, ...prev]);
+    if (linkedAccount && res.accountNextBalance !== undefined) {
+      setAccounts((prev) =>
+        prev.map((a) => (a.id === linkedAccount.id ? { ...a, balance: res.accountNextBalance! } : a))
+      );
+    }
+    notify(`Recorded ${res.deposit.kind.toLowerCase()} ${res.deposit.refNo}.`);
+  };
+
+  const handleApplyDeposit = async (
+    deposit: CustomerDeposit,
+    applyAmount: number,
+    linkedCustomer?: Customer,
+    notes?: string
+  ) => {
+    const res = await applyCustomerDeposit(uid, deposit, applyAmount, linkedCustomer, notes);
+    setDeposits((prev) =>
+      prev.map((d) =>
+        d.id === deposit.id
+          ? {
+              ...d,
+              appliedAmount: res.appliedAmount,
+              status: res.status,
+              notes: notes ?? d.notes,
+            }
+          : d
+      )
+    );
+    if (linkedCustomer && res.customerNextBalance !== undefined) {
+      setCustomers((prev) =>
+        prev.map((c) => (c.id === linkedCustomer.id ? { ...c, balanceDue: res.customerNextBalance! } : c))
+      );
+    }
+    notify(`Applied deposit ${deposit.refNo} (${res.status}).`);
+  };
+
+  const handleRefundDeposit = async (
+    deposit: CustomerDeposit,
+    linkedAccount?: Account,
+    notes?: string
+  ) => {
+    const res = await refundCustomerDeposit(uid, deposit, linkedAccount, notes);
+    setDeposits((prev) =>
+      prev.map((d) => (d.id === deposit.id ? { ...d, status: 'Refunded', notes: notes ?? d.notes } : d))
+    );
+    if (linkedAccount && res.accountNextBalance !== undefined) {
+      setAccounts((prev) =>
+        prev.map((a) => (a.id === linkedAccount.id ? { ...a, balance: res.accountNextBalance! } : a))
+      );
+    }
+    notify(`Refunded deposit ${deposit.refNo}.`);
+  };
+
+  const handleDeleteDeposit = async (deposit: CustomerDeposit) => {
+    await deleteCustomerDeposit(uid, deposit.id);
+    setDeposits((prev) => prev.filter((d) => d.id !== deposit.id));
+    notify(`Deleted deposit ${deposit.refNo}.`);
+  };
+
   const handleSavePayment = async (
     input: PaymentInput,
     opts?: { partyCurrentBalance?: number; linkedAccount?: Account }
@@ -945,6 +1340,88 @@ function RetailErpApp() {
     setEstimates((prev) => prev.map((e) => (e.id === est.id ? { ...e, status: 'Converted' } : e)));
     setActiveSheet('sales');
     notify(`Converted ${est.estimateNo} to invoice ${nextInvoiceNo}.`);
+  };
+
+  const handleConvertChallanToSale = async (chl: DeliveryChallan) => {
+    const gross = chl.items.reduce((a, it) => a + Math.max(0, it.qty * it.unitPrice - it.discount), 0);
+    const lines: MultiSaleLineInput[] = chl.items.map((it) => {
+      const net = Math.max(0, it.qty * it.unitPrice - it.discount);
+      const share = gross > 0 ? net / gross : 1 / chl.items.length;
+      return {
+        productId: it.productId,
+        sku: it.sku,
+        productName: it.productName,
+        qty: it.qty,
+        unitPrice: it.unitPrice,
+        unitCost: it.unitCost,
+        discount: Number((it.discount + chl.discount * share).toFixed(2)),
+        taxAmount: Number((chl.taxAmount * share).toFixed(2)),
+      };
+    });
+    const linkedCustomer =
+      customers.find((c) => c.id === chl.customerId) ??
+      customers.find((c) => c.name === chl.customerName);
+    const invoiceNo = nextInvoiceNo;
+    await handleCreateMultiSale(
+      {
+        invoiceNo,
+        date: todayIso(),
+        customerName: chl.customerName,
+        paymentMethod: 'Credit',
+        status: 'Pending',
+        paidAmount: 0,
+      },
+      lines,
+      { linkedCustomer }
+    );
+    await updateChallanStatus(uid, chl.id, { status: 'Invoiced', invoicedNo: invoiceNo });
+    setChallans((prev) =>
+      prev.map((c) => (c.id === chl.id ? { ...c, status: 'Invoiced', invoicedNo: invoiceNo } : c))
+    );
+    setActiveSheet('sales');
+    notify(`Converted challan ${chl.challanNo} to invoice ${invoiceNo}.`);
+  };
+
+  const handleGenerateRecurringSale = async (tpl: RecurringInvoice, nextRunDate: string) => {
+    const gross = tpl.items.reduce((a, it) => a + Math.max(0, it.qty * it.unitPrice - it.discount), 0);
+    const lines: MultiSaleLineInput[] = tpl.items.map((it) => {
+      const net = Math.max(0, it.qty * it.unitPrice - it.discount);
+      const share = gross > 0 ? net / gross : 1 / tpl.items.length;
+      return {
+        productId: it.productId,
+        sku: it.sku,
+        productName: it.productName,
+        qty: it.qty,
+        unitPrice: it.unitPrice,
+        unitCost: it.unitCost,
+        discount: Number((it.discount + tpl.discount * share).toFixed(2)),
+        taxAmount: Number((tpl.taxAmount * share).toFixed(2)),
+      };
+    });
+    const linkedCustomer =
+      customers.find((c) => c.id === tpl.customerId) ??
+      customers.find((c) => c.name === tpl.customerName);
+    const runDate = todayIso();
+    const invoiceNo = nextInvoiceNo;
+    await handleCreateMultiSale(
+      {
+        invoiceNo,
+        date: runDate,
+        customerName: tpl.customerName,
+        paymentMethod: 'Credit',
+        status: 'Pending',
+        paidAmount: 0,
+      },
+      lines,
+      { linkedCustomer }
+    );
+    await updateRecurringInvoice(uid, tpl.id, { lastRunDate: runDate, nextRunDate });
+    setRecurring((prev) =>
+      prev
+        .map((r) => (r.id === tpl.id ? { ...r, lastRunDate: runDate, nextRunDate } : r))
+        .sort((a, b) => a.nextRunDate.localeCompare(b.nextRunDate) || a.templateName.localeCompare(b.templateName))
+    );
+    notify(`Generated invoice ${invoiceNo} from "${tpl.templateName}".`);
   };
 
   const handleAddPurchase = async (input: PurchaseInput, currentStock?: number) => {
@@ -1024,6 +1501,8 @@ function RetailErpApp() {
       onOpenImport={() => setShowImport(true)}
       onExportWorkbook={handleExportWorkbook}
       onOpenSettings={() => setShowSettings(true)}
+      onOpenSearch={() => setShowSearch(true)}
+      opsAlerts={opsAlerts}
       onQuickSale={() => setShowNewSale(true)}
       onQuickPaymentIn={() => setPaymentModal({ type: 'in' })}
       onSignOut={() => signOutUser()}
@@ -1096,6 +1575,10 @@ function RetailErpApp() {
           seeding={seeding}
           restockDueCount={restockDueCount}
           overdueSmsDueCount={overdueSmsDueCount}
+          chequesDueCount={chequesDueCount}
+          openDepositsCount={openDepositsCount}
+          unbilledChallansCount={unbilledChallansCount}
+          dueRecurringCount={dueRecurringCount}
           onOpenRestockReminders={() => setShowRestockReminders(true)}
           onOpenSmsReminders={() => setShowSmsReminders(true)}
           onSeedSample={handleSeedSample}
@@ -1105,6 +1588,7 @@ function RetailErpApp() {
         />
       ) : activeSheet === 'daybook' ? (
         <DaybookSheet
+          uid={uid}
           shopName={shopName}
           currency={currency}
           displayDateMode={prefs.dateMode}
@@ -1115,17 +1599,67 @@ function RetailErpApp() {
           salesReturns={salesReturns}
           customers={customers}
           billTemplate={billTemplate}
+          onNotify={notify}
         />
       ) : activeSheet === 'reports' ? (
         <ReportsView
           shopName={shopName}
           currency={currency}
+          taxRate={profile?.taxRate ?? 13}
+          billTemplate={billTemplate}
           products={products}
           sales={sales}
           purchases={purchases}
           expenses={expenses}
+          salesReturns={salesReturns}
+          purchaseReturns={purchaseReturns}
           customers={customers}
           suppliers={suppliers}
+          accounts={accounts}
+          payments={payments}
+          deposits={deposits}
+          journals={journals}
+          payrollRuns={payrollRuns}
+          staffAdvances={staffAdvances}
+          tdsEntries={tdsEntries}
+          taxPayments={taxPayments}
+        />
+      ) : activeSheet === 'ird-register' ? (
+        <IrdRegisterSheet
+          shopName={shopName}
+          currency={currency}
+          taxRate={profile?.taxRate ?? 13}
+          billTemplate={billTemplate}
+          sales={sales}
+          purchases={purchases}
+          salesReturns={salesReturns}
+          purchaseReturns={purchaseReturns}
+          customers={customers}
+          suppliers={suppliers}
+          tdsEntries={tdsEntries}
+          taxPayments={taxPayments}
+          onCreateTdsEntry={async (input: TdsEntryInput) => {
+            const entry = await createTdsEntry(uid, input);
+            setTdsEntries((prev) => [entry, ...prev]);
+            notify(`Logged TDS ${entry.refNo}.`);
+          }}
+          onDeleteTdsEntry={async (id) => {
+            await deleteTdsEntry(uid, id);
+            setTdsEntries((prev) => prev.filter((e) => e.id !== id));
+            notify('Deleted TDS entry.');
+          }}
+          onCreateTaxPayment={async (input: TaxPaymentInput) => {
+            const p = await createTaxPayment(uid, input);
+            setTaxPayments((prev) => [p, ...prev]);
+            notify(`Recorded ${p.kind} payment ${p.voucherNo}.`);
+          }}
+          onDeleteTaxPayment={async (id) => {
+            await deleteTaxPayment(uid, id);
+            setTaxPayments((prev) => prev.filter((p) => p.id !== id));
+            notify('Deleted tax payment log.');
+          }}
+          onOpenBillDesigner={() => setActiveSheet('bill-designer')}
+          onNotify={notify}
         />
       ) : activeSheet === 'pos' ? (
         <PosView
@@ -1148,11 +1682,26 @@ function RetailErpApp() {
         <InventorySheet
           shopName={shopName}
           currency={currency}
+          dateMode={prefs.dateMode}
           products={products}
           suppliers={suppliers}
+          stockAdjustments={stockAdjustments}
           onAddProduct={handleAddProduct}
           onUpdateProduct={handleUpdateProduct}
           onDeleteProduct={handleDeleteProduct}
+          onCreateStockAdjustment={async (input: StockAdjustmentInput) => {
+            const res = await createStockAdjustment(uid, input);
+            setStockAdjustments((prev) => [res.adjustment, ...prev]);
+            setProducts((prev) =>
+              prev.map((p) => (p.id === input.product.id ? { ...p, stockQty: res.nextStock } : p))
+            );
+            notify(`Logged stock adjustment ${res.adjustment.refNo}.`);
+          }}
+          onDeleteStockAdjustment={async (id) => {
+            await deleteStockAdjustment(uid, id);
+            setStockAdjustments((prev) => prev.filter((a) => a.id !== id));
+            notify('Deleted stock adjustment log.');
+          }}
           onActiveCellChange={setActiveCell}
         />
       ) : activeSheet === 'sales' ? (
@@ -1200,17 +1749,77 @@ function RetailErpApp() {
             notify('Deleted estimate.');
           }}
         />
+      ) : activeSheet === 'challans' ? (
+        <ChallansSheet
+          currency={currency}
+          shopName={shopName}
+          defaultTaxRate={profile?.taxRate ?? 13}
+          dateMode={prefs.dateMode}
+          challans={challans}
+          products={products}
+          customers={customers}
+          billTemplate={billTemplate}
+          onCreateChallan={async (input: ChallanInput) => {
+            const c = await createChallan(uid, input);
+            setChallans((prev) => [c, ...prev]);
+            notify(`Saved challan ${c.challanNo}.`);
+          }}
+          onUpdateStatus={async (id, status) => {
+            await updateChallanStatus(uid, id, { status });
+            setChallans((prev) => prev.map((c) => (c.id === id ? { ...c, status } : c)));
+            notify(`Marked challan ${status}.`);
+          }}
+          onConvertToSale={handleConvertChallanToSale}
+          onDeleteChallan={async (id) => {
+            await deleteChallan(uid, id);
+            setChallans((prev) => prev.filter((c) => c.id !== id));
+            notify('Deleted challan.');
+          }}
+        />
+      ) : activeSheet === 'recurring' ? (
+        <RecurringSheet
+          currency={currency}
+          defaultTaxRate={profile?.taxRate ?? 13}
+          dateMode={prefs.dateMode}
+          templates={recurring}
+          products={products}
+          customers={customers}
+          onCreateTemplate={async (input: RecurringInvoiceInput) => {
+            const c = await createRecurringInvoice(uid, input);
+            setRecurring((prev) =>
+              [...prev, c].sort((a, b) => a.nextRunDate.localeCompare(b.nextRunDate) || a.templateName.localeCompare(b.templateName))
+            );
+            notify(`Saved recurring template "${c.templateName}".`);
+          }}
+          onToggleActive={async (tpl) => {
+            const active = !tpl.active;
+            await updateRecurringInvoice(uid, tpl.id, { active });
+            setRecurring((prev) => prev.map((r) => (r.id === tpl.id ? { ...r, active } : r)));
+            notify(active ? `Resumed "${tpl.templateName}".` : `Paused "${tpl.templateName}".`);
+          }}
+          onGenerateInvoice={handleGenerateRecurringSale}
+          onDeleteTemplate={async (id) => {
+            await deleteRecurringInvoice(uid, id);
+            setRecurring((prev) => prev.filter((r) => r.id !== id));
+            notify('Deleted recurring template.');
+          }}
+        />
       ) : activeSheet === 'purchases' ? (
         <PurchasesSheet
           currency={currency}
+          defaultTaxRate={profile?.taxRate ?? 13}
           purchases={purchases}
+          purchaseReturns={purchaseReturns}
           products={products}
           suppliers={suppliers}
+          accounts={accounts}
           restockDueCount={restockDueCount}
           onOpenRestockReminders={() => setShowRestockReminders(true)}
           onAddPurchase={handleAddPurchase}
           onUpdatePurchaseStatus={handleUpdatePurchaseStatus}
           onDeletePurchase={handleDeletePurchase}
+          onCreatePurchaseReturn={handleCreatePurchaseReturn}
+          onDeletePurchaseReturn={handleDeletePurchaseReturn}
           onActiveCellChange={setActiveCell}
         />
       ) : activeSheet === 'expenses' ? (
@@ -1293,10 +1902,42 @@ function RetailErpApp() {
             notify(`Deleted payment ${p.refNo}.`);
           }}
         />
+      ) : activeSheet === 'cheques' ? (
+        <ChequesSheet
+          currency={currency}
+          dateMode={prefs.dateMode}
+          cheques={cheques}
+          customers={customers}
+          suppliers={suppliers}
+          accounts={accounts}
+          onCreateCheque={handleCreateCheque}
+          onUpdateChequeStatus={handleUpdateChequeStatus}
+          onDeleteCheque={handleDeleteCheque}
+        />
+      ) : activeSheet === 'deposits' ? (
+        <DepositsSheet
+          currency={currency}
+          dateMode={prefs.dateMode}
+          deposits={deposits}
+          customers={customers}
+          accounts={accounts}
+          onCreateDeposit={handleCreateDeposit}
+          onApplyDeposit={handleApplyDeposit}
+          onRefundDeposit={handleRefundDeposit}
+          onDeleteDeposit={handleDeleteDeposit}
+        />
       ) : activeSheet === 'accounts' ? (
         <AccountsSheet
           currency={currency}
+          dateMode={prefs.dateMode}
           accounts={accounts}
+          payments={payments}
+          sales={sales}
+          expenses={expenses}
+          cheques={cheques}
+          deposits={deposits}
+          salesReturns={salesReturns}
+          purchaseReturns={purchaseReturns}
           onCreateAccount={async (input: AccountInput) => {
             const acc = await createAccount(uid, input);
             setAccounts((prev) => [...prev, acc].sort((a, b) => a.name.localeCompare(b.name)));
@@ -1320,6 +1961,32 @@ function RetailErpApp() {
             );
             notify(`Transferred funds to ${to.name}.`);
           }}
+        />
+      ) : activeSheet === 'journals' ? (
+        <JournalsSheet
+          currency={currency}
+          dateMode={prefs.dateMode}
+          periodLockDate={prefs.periodLockDate}
+          journals={journals}
+          accounts={accounts}
+          products={products}
+          sales={sales}
+          purchases={purchases}
+          expenses={expenses}
+          customers={customers}
+          suppliers={suppliers}
+          payrollRuns={payrollRuns}
+          onCreateJournal={async (input: JournalEntryInput) => {
+            const j = await createJournalEntry(uid, input);
+            setJournals((prev) => [j, ...prev]);
+            notify(`Posted journal ${j.voucherNo}.`);
+          }}
+          onDeleteJournal={async (id) => {
+            await deleteJournalEntry(uid, id);
+            setJournals((prev) => prev.filter((j) => j.id !== id));
+            notify('Deleted journal voucher.');
+          }}
+          onNotify={notify}
         />
       ) : activeSheet === 'bill-designer' ? (
         <BillDesignerSheet
@@ -1422,7 +2089,11 @@ function RetailErpApp() {
         />
       ) : activeSheet === 'staff' ? (
         <StaffRolesSheet
+          currency={currency}
+          accounts={accounts}
           staff={staff}
+          staffAdvances={staffAdvances}
+          payrollRuns={payrollRuns}
           activeRole={activeRole}
           onChangeActiveRole={handleChangeRole}
           onCreateStaff={async (input: StaffInput) => {
@@ -1438,6 +2109,46 @@ function RetailErpApp() {
             await deleteStaffMember(uid, id);
             setStaff((prev) => prev.filter((m) => m.id !== id));
             notify('Removed staff member.');
+          }}
+          onCreateAdvance={async (input: StaffAdvanceInput) => {
+            const adv = await createStaffAdvance(uid, input);
+            setStaffAdvances((prev) => [adv, ...prev]);
+            notify(`Recorded advance ${adv.refNo}.`);
+          }}
+          onToggleAdvanceStatus={async (adv) => {
+            const nextStatus = adv.status === 'Pending' ? 'Recovered' : 'Pending';
+            await updateStaffAdvanceStatus(uid, adv.id, nextStatus, '');
+            setStaffAdvances((prev) =>
+              prev.map((a) => (a.id === adv.id ? { ...a, status: nextStatus, recoveredInRunId: '' } : a))
+            );
+            notify(`Marked advance ${adv.refNo} as ${nextStatus}.`);
+          }}
+          onDeleteAdvance={async (id) => {
+            await deleteStaffAdvance(uid, id);
+            setStaffAdvances((prev) => prev.filter((a) => a.id !== id));
+            notify('Deleted salary advance.');
+          }}
+          onCreatePayrollRun={async (input: PayrollRunInput, advIds) => {
+            const run = await createPayrollRun(uid, input, advIds);
+            setPayrollRuns((prev) => [run, ...prev]);
+            if (run.status === 'Paid' && advIds.length > 0) {
+              setStaffAdvances((prev) =>
+                prev.map((a) =>
+                  advIds.includes(a.id) ? { ...a, status: 'Recovered', recoveredInRunId: run.id } : a
+                )
+              );
+            }
+            notify(`Saved payroll run ${run.runNo}.`);
+          }}
+          onMarkPayrollPaid={async (run) => {
+            await updatePayrollRunStatus(uid, run.id, 'Paid');
+            setPayrollRuns((prev) => prev.map((r) => (r.id === run.id ? { ...r, status: 'Paid' } : r)));
+            notify(`Marked payroll ${run.runNo} as Paid.`);
+          }}
+          onDeletePayrollRun={async (id) => {
+            await deletePayrollRun(uid, id);
+            setPayrollRuns((prev) => prev.filter((r) => r.id !== id));
+            notify('Deleted payroll run.');
           }}
         />
       ) : (
@@ -1545,6 +2256,19 @@ function RetailErpApp() {
             notify('Saved workbook settings.');
           }}
           onClose={() => setShowSettings(false)}
+        />
+      )}
+
+      {showSearch && (
+        <GlobalSearchModal
+          activeRole={activeRole}
+          products={products}
+          sales={sales}
+          purchases={purchases}
+          customers={customers}
+          suppliers={suppliers}
+          onSelectSheet={setActiveSheet}
+          onClose={() => setShowSearch(false)}
         />
       )}
 

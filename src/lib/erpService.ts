@@ -19,8 +19,21 @@ import {
   AccountType,
   BillPaperSize,
   BillTemplate,
+  CHALLAN_STATUSES,
+  CHEQUE_DIRECTIONS,
+  CHEQUE_STATUSES,
+  ChallanItem,
+  ChallanStatus,
+  Cheque,
+  ChequeDirection,
+  ChequeStatus,
   CurrencyCode,
   Customer,
+  CustomerDeposit,
+  DEPOSIT_KINDS,
+  DeliveryChallan,
+  DepositKind,
+  DepositStatus,
   ESTIMATE_STATUSES,
   Estimate,
   EstimateItem,
@@ -31,21 +44,41 @@ import {
   ExpensePaymentMethod,
   EXPENSE_CATEGORIES,
   EXPENSE_PAYMENT_METHODS,
+  JOURNAL_ACCOUNT_TYPES,
+  JournalAccountType,
+  JournalEntry,
+  JournalLine,
   LIMITS,
   PAYMENT_METHODS,
   PAYMENT_STATUSES,
+  PAYROLL_PAYMENT_METHODS,
+  PAYROLL_STATUSES,
   PartyType,
   Payment,
   PaymentDirection,
   PaymentMethod,
   PaymentStatus,
+  PayrollItem,
+  PayrollPaymentMethod,
+  PayrollRun,
+  PayrollStatus,
   Product,
   Purchase,
+  PurchaseReturn,
+  PurchaseReturnItem,
+  PurchaseReturnRefundMethod,
+  PURCHASE_RETURN_REFUND_METHODS,
   PurchaseStatus,
   PURCHASE_STATUSES,
+  RECURRING_DAY_MODES,
   REFUND_METHODS,
+  RecurringDayMode,
+  RecurringInvoice,
+  RecurringItem,
   RefundMethod,
+  STAFF_ADVANCE_STATUSES,
   STAFF_ROLES,
+  STOCK_ADJUSTMENT_REASONS,
   Sale,
   SaleStatus,
   SALE_STATUSES,
@@ -53,9 +86,20 @@ import {
   SalesReturnItem,
   ScratchCell,
   ShopProfile,
+  StaffAdvance,
+  StaffAdvanceStatus,
   StaffMember,
   StaffRole,
+  StockAdjustment,
+  StockAdjustmentDirection,
+  StockAdjustmentReason,
   Supplier,
+  TAX_PAYMENT_KINDS,
+  TDS_CATEGORY_NAMES,
+  TaxPayment,
+  TaxPaymentKind,
+  TdsCategory,
+  TdsEntry,
   makeSafeId,
   todayIso,
 } from '../types/erp';
@@ -165,6 +209,17 @@ export async function fetchAllWorkbookData(uid: string) {
     accounts,
     staff,
     salesReturns,
+    purchaseReturns,
+    cheques,
+    deposits,
+    challans,
+    recurring,
+    stockAdjustments,
+    journals,
+    staffAdvances,
+    payrollRuns,
+    tdsEntries,
+    taxPayments,
   ] = await Promise.all([
     col<Product>('products'),
     col<Sale>('sales'),
@@ -178,6 +233,17 @@ export async function fetchAllWorkbookData(uid: string) {
     col<Account>('accounts'),
     col<StaffMember>('staff'),
     col<SalesReturn>('salesReturns'),
+    col<PurchaseReturn>('purchaseReturns'),
+    col<Cheque>('cheques'),
+    col<CustomerDeposit>('deposits'),
+    col<DeliveryChallan>('challans'),
+    col<RecurringInvoice>('recurring'),
+    col<StockAdjustment>('stockAdjustments'),
+    col<JournalEntry>('journals'),
+    col<StaffAdvance>('staffAdvances'),
+    col<PayrollRun>('payrollRuns'),
+    col<TdsEntry>('tdsEntries'),
+    col<TaxPayment>('taxPayments'),
   ]);
 
   return {
@@ -193,6 +259,17 @@ export async function fetchAllWorkbookData(uid: string) {
     accounts: accounts.sort((a, b) => a.name.localeCompare(b.name)),
     staff: staff.sort((a, b) => a.name.localeCompare(b.name)),
     salesReturns: salesReturns.sort((a, b) => b.date.localeCompare(a.date) || b.creditNoteNo.localeCompare(a.creditNoteNo)),
+    purchaseReturns: purchaseReturns.sort((a, b) => b.date.localeCompare(a.date) || b.debitNoteNo.localeCompare(a.debitNoteNo)),
+    cheques: cheques.sort((a, b) => a.chequeDate.localeCompare(b.chequeDate) || b.chequeNo.localeCompare(a.chequeNo)),
+    deposits: deposits.sort((a, b) => b.date.localeCompare(a.date) || b.refNo.localeCompare(a.refNo)),
+    challans: challans.sort((a, b) => b.date.localeCompare(a.date) || b.challanNo.localeCompare(a.challanNo)),
+    recurring: recurring.sort((a, b) => a.nextRunDate.localeCompare(b.nextRunDate) || a.templateName.localeCompare(b.templateName)),
+    stockAdjustments: stockAdjustments.sort((a, b) => b.date.localeCompare(a.date) || b.refNo.localeCompare(a.refNo)),
+    journals: journals.sort((a, b) => b.date.localeCompare(a.date) || b.voucherNo.localeCompare(a.voucherNo)),
+    staffAdvances: staffAdvances.sort((a, b) => b.date.localeCompare(a.date) || b.refNo.localeCompare(a.refNo)),
+    payrollRuns: payrollRuns.sort((a, b) => b.date.localeCompare(a.date) || b.runNo.localeCompare(a.runNo)),
+    tdsEntries: tdsEntries.sort((a, b) => b.date.localeCompare(a.date) || b.refNo.localeCompare(a.refNo)),
+    taxPayments: taxPayments.sort((a, b) => b.date.localeCompare(a.date) || b.voucherNo.localeCompare(a.voucherNo)),
   };
 }
 
@@ -238,6 +315,12 @@ export async function createProduct(uid: string, input: ProductInput): Promise<P
     if (LIMITS.datePattern.test(trimmed)) {
       clean.expiryDate = trimmed;
     }
+  }
+  if (input.packUnit !== undefined && input.packUnit.trim()) {
+    clean.packUnit = clampStr(input.packUnit, LIMITS.unit, '');
+  }
+  if (input.packSize !== undefined && Number.isFinite(Number(input.packSize)) && Number(input.packSize) > 0) {
+    clean.packSize = clampNum(Number(input.packSize), 0, 100000);
   }
   try {
     await setDoc(doc(db, 'users', uid, 'products', id), {
@@ -295,6 +378,10 @@ export async function updateProduct(
   }
   if (patch.stockQty !== undefined) sanitized.stockQty = clampNum(patch.stockQty, 0, 10000000);
   if (patch.reorderLevel !== undefined) sanitized.reorderLevel = clampNum(patch.reorderLevel, 0, 10000000);
+  if (patch.packUnit !== undefined) sanitized.packUnit = clampStr(patch.packUnit, LIMITS.unit, '');
+  if (patch.packSize !== undefined && Number.isFinite(Number(patch.packSize))) {
+    sanitized.packSize = clampNum(Number(patch.packSize), 0, 100000);
+  }
 
   try {
     await updateDoc(doc(db, 'users', uid, 'products', productId), sanitized);
@@ -438,6 +525,8 @@ export type PurchaseInput = {
   unitCost: number;
   status: PurchaseStatus;
   paymentStatus: PaymentStatus;
+  vatMode?: 'none' | 'inclusive' | 'exclusive';
+  vatRate?: number;
 };
 
 export async function createPurchase(
@@ -449,7 +538,24 @@ export async function createPurchase(
   const path = `users/${uid}/purchases/${id}`;
   const qty = clampNum(input.qty, 0.01, 1000000);
   const unitCost = clampNum(input.unitCost, 0, 10000000);
-  const totalCost = clampNum(qty * unitCost, 0, 100000000);
+  const baseTotal = qty * unitCost;
+  const vatMode: 'none' | 'inclusive' | 'exclusive' =
+    input.vatMode === 'inclusive' || input.vatMode === 'exclusive' ? input.vatMode : 'none';
+  const vatRate = vatMode === 'none' ? 0 : clampNum(input.vatRate ?? 13, 0, 50);
+
+  let vatAmount = 0;
+  let totalCost = baseTotal;
+  if (vatMode === 'inclusive' && vatRate > 0) {
+    const taxableBase = baseTotal / (1 + vatRate / 100);
+    vatAmount = clampNum(Math.round((baseTotal - taxableBase) * 100) / 100, 0, 100000000);
+    totalCost = clampNum(Math.round(baseTotal * 100) / 100, 0, 100000000);
+  } else if (vatMode === 'exclusive' && vatRate > 0) {
+    vatAmount = clampNum(Math.round(((baseTotal * vatRate) / 100) * 100) / 100, 0, 100000000);
+    totalCost = clampNum(Math.round((baseTotal + vatAmount) * 100) / 100, 0, 100000000);
+  } else {
+    totalCost = clampNum(Math.round(baseTotal * 100) / 100, 0, 100000000);
+  }
+
   const status: PurchaseStatus = PURCHASE_STATUSES.includes(input.status) ? input.status : 'Ordered';
   const paymentStatus: PaymentStatus = PAYMENT_STATUSES.includes(input.paymentStatus)
     ? input.paymentStatus
@@ -467,6 +573,9 @@ export async function createPurchase(
     totalCost,
     status,
     paymentStatus,
+    vatMode,
+    vatRate,
+    vatAmount,
   };
 
   try {
@@ -614,6 +723,9 @@ export async function createCustomer(uid: string, input: CustomerInput): Promise
     balanceDue: clampNum(input.balanceDue, 0, 100000000),
     notes: clampStr(input.notes, LIMITS.notes, ''),
   };
+  if (input.creditLimit !== undefined && Number.isFinite(Number(input.creditLimit)) && Number(input.creditLimit) > 0) {
+    clean.creditLimit = clampNum(Number(input.creditLimit), 0, 100000000);
+  }
   try {
     await setDoc(doc(db, 'users', uid, 'customers', id), {
       ownerId: uid,
@@ -638,6 +750,9 @@ export async function updateCustomer(
   if (patch.phone !== undefined) sanitized.phone = clampStr(patch.phone, LIMITS.phone, '');
   if (patch.email !== undefined) sanitized.email = clampStr(patch.email, LIMITS.email, '');
   if (patch.balanceDue !== undefined) sanitized.balanceDue = clampNum(patch.balanceDue, 0, 100000000);
+  if (patch.creditLimit !== undefined && Number.isFinite(Number(patch.creditLimit))) {
+    sanitized.creditLimit = clampNum(Math.max(0, Number(patch.creditLimit)), 0, 100000000);
+  }
   if (patch.notes !== undefined) sanitized.notes = clampStr(patch.notes, LIMITS.notes, '');
   try {
     await updateDoc(doc(db, 'users', uid, 'customers', customerId), sanitized);
@@ -1515,6 +1630,9 @@ export async function createStaffMember(uid: string, input: StaffInput): Promise
     active: Boolean(input.active),
     notes: clampStr(input.notes, 200, ''),
   };
+  if (input.monthlySalary !== undefined && Number.isFinite(Number(input.monthlySalary))) {
+    clean.monthlySalary = clampNum(Number(input.monthlySalary), 0, 10000000);
+  }
   try {
     await setDoc(doc(db, 'users', uid, 'staff', id), {
       ownerId: uid,
@@ -1540,6 +1658,9 @@ export async function updateStaffMember(
   if (patch.email !== undefined) sanitized.email = clampStr(patch.email, LIMITS.email, '');
   if (patch.role !== undefined) sanitized.role = STAFF_ROLES.includes(patch.role as StaffRole) ? patch.role : 'Cashier';
   if (patch.active !== undefined) sanitized.active = Boolean(patch.active);
+  if (patch.monthlySalary !== undefined && Number.isFinite(Number(patch.monthlySalary))) {
+    sanitized.monthlySalary = clampNum(Number(patch.monthlySalary), 0, 10000000);
+  }
   if (patch.notes !== undefined) sanitized.notes = clampStr(patch.notes, 200, '');
   try {
     await updateDoc(doc(db, 'users', uid, 'staff', staffId), sanitized);
@@ -1686,3 +1807,987 @@ export async function deleteSalesReturn(uid: string, returnId: string): Promise<
   }
 }
 
+// ---- Purchase Returns / Debit Notes (atomic stock deduction + supplier payable / account refund) ----
+export interface PurchaseReturnInput {
+  debitNoteNo: string;
+  poNo: string;
+  date: string;
+  supplierId: string;
+  supplierName: string;
+  items: PurchaseReturnItem[];
+  subtotal: number;
+  taxAmount: number;
+  totalRefund: number;
+  refundMethod: PurchaseReturnRefundMethod;
+  accountName: string;
+  reason: string;
+}
+
+export async function createPurchaseReturn(
+  uid: string,
+  input: PurchaseReturnInput,
+  opts: {
+    productsById: Map<string, Product>;
+    linkedSupplier?: Supplier;
+    linkedAccount?: Account;
+  }
+): Promise<{
+  purchaseReturn: PurchaseReturn;
+  stockDeducted: Record<string, number>;
+  supplierNextBalance?: number;
+  accountNextBalance?: number;
+}> {
+  const id = makeSafeId('dn');
+  const path = `users/${uid}/purchaseReturns/${id}`;
+  const cleanItems: PurchaseReturnItem[] = input.items
+    .filter((it) => it.qty > 0)
+    .slice(0, 40)
+    .map((it) => ({
+      productId: clampStr(it.productId, 128, ''),
+      sku: clampStr(it.sku, LIMITS.sku, 'MANUAL'),
+      productName: clampStr(it.productName, LIMITS.productName, 'Returned Item'),
+      qty: clampNum(it.qty, 0.01, 1000000),
+      unitCost: clampNum(it.unitCost, 0, 10000000),
+      refundSubtotal: clampNum(Math.max(0, it.refundSubtotal), 0, 100000000),
+    }));
+
+  const refundMethod: PurchaseReturnRefundMethod = PURCHASE_RETURN_REFUND_METHODS.includes(input.refundMethod)
+    ? input.refundMethod
+    : 'Adjust Payable';
+  const subtotal = clampNum(Math.max(0, input.subtotal), 0, 100000000);
+  const taxAmount = clampNum(Math.max(0, input.taxAmount), 0, 100000000);
+  const totalRefund = clampNum(Math.max(0.01, input.totalRefund), 0.01, 100000000);
+
+  const clean: PurchaseReturnInput = {
+    debitNoteNo: clampStr(input.debitNoteNo, LIMITS.invoiceNo, `DN-${Date.now().toString().slice(-4)}`),
+    poNo: clampStr(input.poNo, LIMITS.poNo, ''),
+    date: safeDate(input.date),
+    supplierId: clampStr(input.supplierId, 128, ''),
+    supplierName: clampStr(input.supplierName, LIMITS.supplierName, 'Supplier'),
+    items: cleanItems,
+    subtotal,
+    taxAmount,
+    totalRefund,
+    refundMethod,
+    accountName: clampStr(input.accountName, 80, ''),
+    reason: clampStr(input.reason, 240, ''),
+  };
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'users', uid, 'purchaseReturns', id), {
+    ownerId: uid,
+    ...clean,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  const stockDeducted: Record<string, number> = {};
+  for (const item of cleanItems) {
+    if (!item.productId) continue;
+    stockDeducted[item.productId] = (stockDeducted[item.productId] ?? 0) + item.qty;
+  }
+  for (const [productId, subQty] of Object.entries(stockDeducted)) {
+    const prod = opts.productsById.get(productId);
+    if (!prod) continue;
+    batch.update(doc(db, 'users', uid, 'products', productId), {
+      stockQty: clampNum(Math.max(0, prod.stockQty - subQty), 0, 10000000),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  let supplierNextBalance: number | undefined;
+  if (refundMethod === 'Adjust Payable' && opts.linkedSupplier) {
+    supplierNextBalance = clampNum(Math.max(0, opts.linkedSupplier.balanceOwed - totalRefund), 0, 100000000);
+    batch.update(doc(db, 'users', uid, 'suppliers', opts.linkedSupplier.id), {
+      balanceOwed: supplierNextBalance,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  let accountNextBalance: number | undefined;
+  if (refundMethod !== 'Adjust Payable' && opts.linkedAccount) {
+    accountNextBalance = clampNum(opts.linkedAccount.balance + totalRefund, -100000000, 1000000000);
+    batch.update(doc(db, 'users', uid, 'accounts', opts.linkedAccount.id), {
+      balance: accountNextBalance,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+    return {
+      purchaseReturn: { id, ownerId: uid, ...clean },
+      stockDeducted,
+      supplierNextBalance,
+      accountNextBalance,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deletePurchaseReturn(uid: string, returnId: string): Promise<void> {
+  const path = `users/${uid}/purchaseReturns/${returnId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'purchaseReturns', returnId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// ---- PDC Cheque Tracker ----
+export interface ChequeInput {
+  chequeNo: string;
+  direction: ChequeDirection;
+  bankName: string;
+  issueDate: string;
+  chequeDate: string;
+  partyType: PartyType;
+  partyId: string;
+  partyName: string;
+  amount: number;
+  status?: ChequeStatus;
+  accountId: string;
+  accountName: string;
+  refNo: string;
+  notes: string;
+}
+
+export async function createCheque(uid: string, input: ChequeInput): Promise<Cheque> {
+  const id = makeSafeId('chq');
+  const path = `users/${uid}/cheques/${id}`;
+  const direction: ChequeDirection = CHEQUE_DIRECTIONS.includes(input.direction) ? input.direction : 'Received';
+  const partyType: PartyType = direction === 'Received' ? 'customer' : 'supplier';
+  const status: ChequeStatus =
+    input.status && CHEQUE_STATUSES.includes(input.status) ? input.status : 'Pending';
+  const clean = {
+    chequeNo: clampStr(input.chequeNo, 40, `CHQ-${Date.now().toString().slice(-4)}`),
+    direction,
+    bankName: clampStr(input.bankName, 100, 'Bank'),
+    issueDate: safeDate(input.issueDate),
+    chequeDate: safeDate(input.chequeDate),
+    partyType,
+    partyId: clampStr(input.partyId, 128, ''),
+    partyName: clampStr(input.partyName, 100, 'Party'),
+    amount: clampNum(Math.max(0.01, input.amount), 0.01, 100000000),
+    status,
+    accountId: clampStr(input.accountId, 128, ''),
+    accountName: clampStr(input.accountName, 80, ''),
+    refNo: clampStr(input.refNo, 40, ''),
+    clearedDate: '',
+    notes: clampStr(input.notes, 240, ''),
+  };
+
+  try {
+    await setDoc(doc(db, 'users', uid, 'cheques', id), {
+      ownerId: uid,
+      ...clean,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { id, ownerId: uid, ...clean };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateChequeStatus(
+  uid: string,
+  cheque: Cheque,
+  nextStatus: ChequeStatus,
+  opts: {
+    clearedDate?: string;
+    notes?: string;
+    linkedAccount?: Account;
+    linkedCustomer?: Customer;
+    linkedSupplier?: Supplier;
+    postBalances?: boolean;
+  } = {}
+): Promise<{
+  accountNextBalance?: number;
+  customerNextBalance?: number;
+  supplierNextBalance?: number;
+  clearedDate: string;
+}> {
+  const path = `users/${uid}/cheques/${cheque.id}`;
+  const batch = writeBatch(db);
+  const clearedDate =
+    nextStatus === 'Cleared' ? safeDate(opts.clearedDate || todayIso()) : cheque.clearedDate || '';
+  const patch: Record<string, unknown> = {
+    status: nextStatus,
+    clearedDate,
+    notes: clampStr(opts.notes ?? cheque.notes, 240, ''),
+    updatedAt: serverTimestamp(),
+  };
+  if (opts.linkedAccount) {
+    patch.accountId = opts.linkedAccount.id;
+    patch.accountName = clampStr(opts.linkedAccount.name, 80, '');
+  }
+  batch.update(doc(db, 'users', uid, 'cheques', cheque.id), patch);
+
+  let accountNextBalance: number | undefined;
+  let customerNextBalance: number | undefined;
+  let supplierNextBalance: number | undefined;
+
+  if (nextStatus === 'Cleared' && opts.postBalances) {
+    if (cheque.direction === 'Received') {
+      if (opts.linkedAccount) {
+        accountNextBalance = clampNum(opts.linkedAccount.balance + cheque.amount, -100000000, 1000000000);
+        batch.update(doc(db, 'users', uid, 'accounts', opts.linkedAccount.id), {
+          balance: accountNextBalance,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      if (opts.linkedCustomer) {
+        customerNextBalance = clampNum(Math.max(0, opts.linkedCustomer.balanceDue - cheque.amount), 0, 100000000);
+        batch.update(doc(db, 'users', uid, 'customers', opts.linkedCustomer.id), {
+          balanceDue: customerNextBalance,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } else {
+      if (opts.linkedAccount) {
+        accountNextBalance = clampNum(opts.linkedAccount.balance - cheque.amount, -100000000, 1000000000);
+        batch.update(doc(db, 'users', uid, 'accounts', opts.linkedAccount.id), {
+          balance: accountNextBalance,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      if (opts.linkedSupplier) {
+        supplierNextBalance = clampNum(Math.max(0, opts.linkedSupplier.balanceOwed - cheque.amount), 0, 100000000);
+        batch.update(doc(db, 'users', uid, 'suppliers', opts.linkedSupplier.id), {
+          balanceOwed: supplierNextBalance,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+  }
+
+  try {
+    await batch.commit();
+    return { accountNextBalance, customerNextBalance, supplierNextBalance, clearedDate };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCheque(uid: string, chequeId: string): Promise<void> {
+  const path = `users/${uid}/cheques/${chequeId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'cheques', chequeId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// ---- Customer Advance & Security Deposits ----
+export interface CustomerDepositInput {
+  refNo: string;
+  date: string;
+  customerId: string;
+  customerName: string;
+  kind: DepositKind;
+  amount: number;
+  paymentMethod: ExpensePaymentMethod;
+  accountId: string;
+  accountName: string;
+  notes: string;
+}
+
+export async function createCustomerDeposit(
+  uid: string,
+  input: CustomerDepositInput,
+  linkedAccount?: Account
+): Promise<{ deposit: CustomerDeposit; accountNextBalance?: number }> {
+  const id = makeSafeId('dep');
+  const path = `users/${uid}/deposits/${id}`;
+  const kind: DepositKind = DEPOSIT_KINDS.includes(input.kind) ? input.kind : 'Advance';
+  const paymentMethod: ExpensePaymentMethod = EXPENSE_PAYMENT_METHODS.includes(input.paymentMethod)
+    ? input.paymentMethod
+    : 'Cash';
+  const amount = clampNum(Math.max(0.01, input.amount), 0.01, 100000000);
+  const clean = {
+    refNo: clampStr(input.refNo, 40, `DEP-${Date.now().toString().slice(-4)}`),
+    date: safeDate(input.date),
+    customerId: clampStr(input.customerId, 128, ''),
+    customerName: clampStr(input.customerName, 100, 'Customer'),
+    kind,
+    amount,
+    appliedAmount: 0,
+    paymentMethod,
+    accountId: clampStr(input.accountId, 128, ''),
+    accountName: clampStr(input.accountName, 80, ''),
+    status: 'Open' as DepositStatus,
+    notes: clampStr(input.notes, 240, ''),
+  };
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'users', uid, 'deposits', id), {
+    ownerId: uid,
+    ...clean,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  let accountNextBalance: number | undefined;
+  if (linkedAccount) {
+    accountNextBalance = clampNum(linkedAccount.balance + amount, -100000000, 1000000000);
+    batch.update(doc(db, 'users', uid, 'accounts', linkedAccount.id), {
+      balance: accountNextBalance,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+    return { deposit: { id, ownerId: uid, ...clean }, accountNextBalance };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function applyCustomerDeposit(
+  uid: string,
+  deposit: CustomerDeposit,
+  applyAmount: number,
+  linkedCustomer?: Customer,
+  notes?: string
+): Promise<{
+  appliedAmount: number;
+  status: DepositStatus;
+  customerNextBalance?: number;
+}> {
+  const path = `users/${uid}/deposits/${deposit.id}`;
+  const remaining = Math.max(0, deposit.amount - deposit.appliedAmount);
+  const safeApply = clampNum(Math.min(remaining, Math.max(0.01, applyAmount)), 0.01, Math.max(0.01, remaining));
+  const nextApplied = clampNum(Math.min(deposit.amount, deposit.appliedAmount + safeApply), 0, deposit.amount);
+  const nextStatus: DepositStatus = nextApplied + 0.01 >= deposit.amount ? 'Applied' : 'Partially Applied';
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', uid, 'deposits', deposit.id), {
+    appliedAmount: nextApplied,
+    status: nextStatus,
+    notes: clampStr(notes ?? deposit.notes, 240, ''),
+    updatedAt: serverTimestamp(),
+  });
+
+  let customerNextBalance: number | undefined;
+  if (linkedCustomer) {
+    customerNextBalance = clampNum(Math.max(0, linkedCustomer.balanceDue - safeApply), 0, 100000000);
+    batch.update(doc(db, 'users', uid, 'customers', linkedCustomer.id), {
+      balanceDue: customerNextBalance,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+    return { appliedAmount: nextApplied, status: nextStatus, customerNextBalance };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function refundCustomerDeposit(
+  uid: string,
+  deposit: CustomerDeposit,
+  linkedAccount?: Account,
+  notes?: string
+): Promise<{ accountNextBalance?: number }> {
+  const path = `users/${uid}/deposits/${deposit.id}`;
+  const remaining = Math.max(0, deposit.amount - deposit.appliedAmount);
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', uid, 'deposits', deposit.id), {
+    status: 'Refunded',
+    notes: clampStr(notes ?? deposit.notes, 240, ''),
+    updatedAt: serverTimestamp(),
+  });
+
+  let accountNextBalance: number | undefined;
+  if (linkedAccount && remaining > 0) {
+    accountNextBalance = clampNum(linkedAccount.balance - remaining, -100000000, 1000000000);
+    batch.update(doc(db, 'users', uid, 'accounts', linkedAccount.id), {
+      balance: accountNextBalance,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+    return { accountNextBalance };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCustomerDeposit(uid: string, depositId: string): Promise<void> {
+  const path = `users/${uid}/deposits/${depositId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'deposits', depositId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// ---- Delivery Challans CRUD ----
+export interface ChallanInput {
+  challanNo: string;
+  date: string;
+  customerId: string;
+  customerName: string;
+  deliveryAddress: string;
+  items: ChallanItem[];
+  discount: number;
+  taxAmount: number;
+  totalAmount: number;
+  status: ChallanStatus;
+  invoicedNo: string;
+  notes: string;
+}
+
+export async function createChallan(uid: string, input: ChallanInput): Promise<DeliveryChallan> {
+  const id = makeSafeId('chl');
+  const path = `users/${uid}/challans/${id}`;
+  const cleanItems: ChallanItem[] = input.items.slice(0, 40).map((it) => ({
+    productId: clampStr(it.productId, 128, ''),
+    sku: clampStr(it.sku, 40, ''),
+    productName: clampStr(it.productName, LIMITS.productName, 'Item'),
+    qty: clampNum(Math.max(0.01, it.qty), 0.01, 1000000),
+    unit: clampStr(it.unit, LIMITS.unit, 'pcs'),
+    unitPrice: clampNum(it.unitPrice, 0, 10000000),
+    unitCost: clampNum(it.unitCost, 0, 10000000),
+    discount: clampNum(it.discount, 0, 10000000),
+  }));
+  const status: ChallanStatus = CHALLAN_STATUSES.includes(input.status) ? input.status : 'Draft';
+  const clean: ChallanInput = {
+    challanNo: clampStr(input.challanNo, 40, `CH-${Date.now().toString().slice(-4)}`),
+    date: safeDate(input.date),
+    customerId: clampStr(input.customerId, 128, ''),
+    customerName: clampStr(input.customerName, 100, 'Customer'),
+    deliveryAddress: clampStr(input.deliveryAddress, 200, ''),
+    items: cleanItems,
+    discount: clampNum(input.discount, 0, 100000000),
+    taxAmount: clampNum(input.taxAmount, 0, 100000000),
+    totalAmount: clampNum(input.totalAmount, 0, 100000000),
+    status,
+    invoicedNo: clampStr(input.invoicedNo, 40, ''),
+    notes: clampStr(input.notes, 240, ''),
+  };
+  try {
+    await setDoc(doc(db, 'users', uid, 'challans', id), {
+      ownerId: uid,
+      ...clean,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { id, ownerId: uid, ...clean };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateChallanStatus(
+  uid: string,
+  challanId: string,
+  patch: { status: ChallanStatus; invoicedNo?: string; deliveryAddress?: string; notes?: string }
+): Promise<void> {
+  const path = `users/${uid}/challans/${challanId}`;
+  const clean: Record<string, unknown> = {
+    status: CHALLAN_STATUSES.includes(patch.status) ? patch.status : 'Draft',
+    updatedAt: serverTimestamp(),
+  };
+  if (patch.invoicedNo !== undefined) clean.invoicedNo = clampStr(patch.invoicedNo, 40, '');
+  if (patch.deliveryAddress !== undefined) clean.deliveryAddress = clampStr(patch.deliveryAddress, 200, '');
+  if (patch.notes !== undefined) clean.notes = clampStr(patch.notes, 240, '');
+  try {
+    await updateDoc(doc(db, 'users', uid, 'challans', challanId), clean);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteChallan(uid: string, challanId: string): Promise<void> {
+  const path = `users/${uid}/challans/${challanId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'challans', challanId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// ---- Recurring Invoice Templates CRUD ----
+export interface RecurringInvoiceInput {
+  templateName: string;
+  customerId: string;
+  customerName: string;
+  items: RecurringItem[];
+  discount: number;
+  taxRate: number;
+  taxAmount: number;
+  totalAmount: number;
+  dayMode: RecurringDayMode;
+  dayOfMonth: number;
+  nextRunDate: string;
+  lastRunDate: string;
+  active: boolean;
+  notes: string;
+}
+
+export async function createRecurringInvoice(
+  uid: string,
+  input: RecurringInvoiceInput
+): Promise<RecurringInvoice> {
+  const id = makeSafeId('rec');
+  const path = `users/${uid}/recurring/${id}`;
+  const cleanItems: RecurringItem[] = input.items.slice(0, 40).map((it) => ({
+    productId: clampStr(it.productId, 128, ''),
+    sku: clampStr(it.sku, 40, ''),
+    productName: clampStr(it.productName, LIMITS.productName, 'Item'),
+    qty: clampNum(Math.max(0.01, it.qty), 0.01, 1000000),
+    unitPrice: clampNum(it.unitPrice, 0, 10000000),
+    unitCost: clampNum(it.unitCost, 0, 10000000),
+    discount: clampNum(it.discount, 0, 10000000),
+  }));
+  const dayMode: RecurringDayMode = RECURRING_DAY_MODES.includes(input.dayMode) ? input.dayMode : 'number';
+  const clean: RecurringInvoiceInput = {
+    templateName: clampStr(input.templateName, 100, 'Monthly Bill'),
+    customerId: clampStr(input.customerId, 128, ''),
+    customerName: clampStr(input.customerName, 100, 'Customer'),
+    items: cleanItems,
+    discount: clampNum(input.discount, 0, 100000000),
+    taxRate: clampNum(input.taxRate, 0, 50),
+    taxAmount: clampNum(input.taxAmount, 0, 100000000),
+    totalAmount: clampNum(input.totalAmount, 0, 100000000),
+    dayMode,
+    dayOfMonth: Math.round(clampNum(input.dayOfMonth, 1, 32)),
+    nextRunDate: safeDate(input.nextRunDate),
+    lastRunDate: input.lastRunDate && LIMITS.datePattern.test(input.lastRunDate.trim()) ? input.lastRunDate.trim() : '',
+    active: Boolean(input.active),
+    notes: clampStr(input.notes, 240, ''),
+  };
+  try {
+    await setDoc(doc(db, 'users', uid, 'recurring', id), {
+      ownerId: uid,
+      ...clean,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { id, ownerId: uid, ...clean };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateRecurringInvoice(
+  uid: string,
+  recurringId: string,
+  patch: Partial<Pick<RecurringInvoiceInput, 'templateName' | 'dayMode' | 'dayOfMonth' | 'nextRunDate' | 'lastRunDate' | 'active' | 'notes'>>
+): Promise<void> {
+  const path = `users/${uid}/recurring/${recurringId}`;
+  const clean: Record<string, unknown> = { updatedAt: serverTimestamp() };
+  if (patch.templateName !== undefined) clean.templateName = clampStr(patch.templateName, 100, 'Monthly Bill');
+  if (patch.dayMode !== undefined) clean.dayMode = RECURRING_DAY_MODES.includes(patch.dayMode) ? patch.dayMode : 'number';
+  if (patch.dayOfMonth !== undefined) clean.dayOfMonth = Math.round(clampNum(patch.dayOfMonth, 1, 32));
+  if (patch.nextRunDate !== undefined) clean.nextRunDate = safeDate(patch.nextRunDate);
+  if (patch.lastRunDate !== undefined) {
+    const trimmed = patch.lastRunDate.trim();
+    clean.lastRunDate = trimmed === '' ? '' : LIMITS.datePattern.test(trimmed) ? trimmed : '';
+  }
+  if (patch.active !== undefined) clean.active = Boolean(patch.active);
+  if (patch.notes !== undefined) clean.notes = clampStr(patch.notes, 240, '');
+  try {
+    await updateDoc(doc(db, 'users', uid, 'recurring', recurringId), clean);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteRecurringInvoice(uid: string, recurringId: string): Promise<void> {
+  const path = `users/${uid}/recurring/${recurringId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'recurring', recurringId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// ---- Stock Adjustment Logs (Atomic Stock Sync) ----
+export interface StockAdjustmentInput {
+  refNo: string;
+  date: string;
+  product: Product;
+  direction: StockAdjustmentDirection;
+  reason: StockAdjustmentReason;
+  qty: number;
+  notes: string;
+}
+
+export async function createStockAdjustment(
+  uid: string,
+  input: StockAdjustmentInput
+): Promise<{ adjustment: StockAdjustment; nextStock: number }> {
+  const id = makeSafeId('adj');
+  const path = `users/${uid}/stockAdjustments/${id}`;
+  const direction: StockAdjustmentDirection = input.direction === 'in' ? 'in' : 'out';
+  const reason: StockAdjustmentReason = STOCK_ADJUSTMENT_REASONS.includes(input.reason)
+    ? input.reason
+    : 'Count Correction';
+  const qty = clampNum(Math.max(0.01, input.qty), 0.01, 1000000);
+  const prevStock = clampNum(input.product.stockQty, 0, 10000000);
+  const rawNext = direction === 'in' ? prevStock + qty : Math.max(0, prevStock - qty);
+  const newStock = clampNum(Math.round(rawNext * 100) / 100, 0, 10000000);
+
+  const clean = {
+    refNo: clampStr(input.refNo, 40, `ADJ-${Date.now().toString().slice(-4)}`),
+    date: safeDate(input.date),
+    productId: clampStr(input.product.id, 128, ''),
+    sku: clampStr(input.product.sku, 40, ''),
+    productName: clampStr(input.product.name, LIMITS.productName, 'Product'),
+    direction,
+    reason,
+    qty,
+    unit: clampStr(input.product.unit, LIMITS.unit, 'pcs'),
+    prevStock,
+    newStock,
+    notes: clampStr(input.notes, 240, ''),
+  };
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'users', uid, 'stockAdjustments', id), {
+    ownerId: uid,
+    ...clean,
+    createdAt: serverTimestamp(),
+  });
+  batch.update(doc(db, 'users', uid, 'products', input.product.id), {
+    stockQty: newStock,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+    return { adjustment: { id, ownerId: uid, ...clean }, nextStock: newStock };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteStockAdjustment(uid: string, adjustmentId: string): Promise<void> {
+  const path = `users/${uid}/stockAdjustments/${adjustmentId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'stockAdjustments', adjustmentId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// ---- Double-Entry Journal Vouchers ----
+export type JournalEntryInput = {
+  voucherNo: string;
+  date: string;
+  narration: string;
+  lines: JournalLine[];
+};
+
+export async function createJournalEntry(uid: string, input: JournalEntryInput): Promise<JournalEntry> {
+  const id = makeSafeId('jv');
+  const path = `users/${uid}/journals/${id}`;
+  const cleanLines: JournalLine[] = input.lines
+    .slice(0, 20)
+    .map((ln) => ({
+      accountName: clampStr(ln.accountName, 80, 'General Account'),
+      accountType: JOURNAL_ACCOUNT_TYPES.includes(ln.accountType) ? ln.accountType : 'Expense',
+      debit: clampNum(ln.debit, 0, 100000000),
+      credit: clampNum(ln.credit, 0, 100000000),
+      partyName: clampStr(ln.partyName, 100, ''),
+    }))
+    .filter((ln) => ln.debit > 0 || ln.credit > 0);
+
+  if (cleanLines.length < 2) {
+    throw new Error('A journal voucher needs at least 2 lines with amounts.');
+  }
+  const totalDebit = clampNum(cleanLines.reduce((acc, l) => acc + l.debit, 0), 0.01, 100000000);
+  const totalCredit = clampNum(cleanLines.reduce((acc, l) => acc + l.credit, 0), 0.01, 100000000);
+  if (Math.abs(totalDebit - totalCredit) > 0.009) {
+    throw new Error('Total Debit must equal Total Credit.');
+  }
+
+  const clean = {
+    voucherNo: clampStr(input.voucherNo, 40, `JV-${Date.now().toString().slice(-4)}`),
+    date: safeDate(input.date),
+    narration: clampStr(input.narration, 240, 'Journal adjustment'),
+    lines: cleanLines,
+    totalDebit,
+    totalCredit: totalDebit,
+  };
+
+  try {
+    await setDoc(doc(db, 'users', uid, 'journals', id), {
+      ownerId: uid,
+      ...clean,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { id, ownerId: uid, ...clean };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteJournalEntry(uid: string, journalId: string): Promise<void> {
+  const path = `users/${uid}/journals/${journalId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'journals', journalId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// ---- Staff Salary Advances ----
+export type StaffAdvanceInput = Omit<StaffAdvance, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>;
+
+export async function createStaffAdvance(uid: string, input: StaffAdvanceInput): Promise<StaffAdvance> {
+  const id = makeSafeId('adv');
+  const path = `users/${uid}/staffAdvances/${id}`;
+  const clean: StaffAdvanceInput = {
+    refNo: clampStr(input.refNo, 40, `ADV-${Date.now().toString().slice(-4)}`),
+    date: safeDate(input.date),
+    staffId: clampStr(input.staffId, 128, ''),
+    staffName: clampStr(input.staffName, 80, 'Staff'),
+    amount: clampNum(Math.max(1, input.amount), 0.01, 10000000),
+    paymentMethod: EXPENSE_PAYMENT_METHODS.includes(input.paymentMethod) ? input.paymentMethod : 'Cash',
+    accountName: clampStr(input.accountName, 80, ''),
+    status: STAFF_ADVANCE_STATUSES.includes(input.status) ? input.status : 'Pending',
+    recoveredInRunId: clampStr(input.recoveredInRunId, 128, ''),
+    notes: clampStr(input.notes, 240, ''),
+  };
+  try {
+    await setDoc(doc(db, 'users', uid, 'staffAdvances', id), {
+      ownerId: uid,
+      ...clean,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { id, ownerId: uid, ...clean };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateStaffAdvanceStatus(
+  uid: string,
+  advanceId: string,
+  status: StaffAdvanceStatus,
+  recoveredInRunId = ''
+): Promise<void> {
+  const path = `users/${uid}/staffAdvances/${advanceId}`;
+  try {
+    await updateDoc(doc(db, 'users', uid, 'staffAdvances', advanceId), {
+      status: STAFF_ADVANCE_STATUSES.includes(status) ? status : 'Pending',
+      recoveredInRunId: clampStr(recoveredInRunId, 128, ''),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteStaffAdvance(uid: string, advanceId: string): Promise<void> {
+  const path = `users/${uid}/staffAdvances/${advanceId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'staffAdvances', advanceId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// ---- Monthly Payroll Runs ----
+export type PayrollRunInput = Omit<PayrollRun, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>;
+
+export async function createPayrollRun(
+  uid: string,
+  input: PayrollRunInput,
+  advanceIdsToRecover: string[] = []
+): Promise<PayrollRun> {
+  const id = makeSafeId('payrun');
+  const path = `users/${uid}/payrollRuns/${id}`;
+  const cleanItems: PayrollItem[] = input.items.slice(0, 50).map((it) => {
+    const grossSalary = clampNum(it.grossSalary, 0, 10000000);
+    const advanceDeduction = clampNum(it.advanceDeduction, 0, grossSalary);
+    const tdsDeduction = clampNum(it.tdsDeduction, 0, grossSalary);
+    const netPayable = clampNum(Math.max(0, grossSalary - advanceDeduction - tdsDeduction), 0, 10000000);
+    return {
+      staffId: clampStr(it.staffId, 128, ''),
+      staffName: clampStr(it.staffName, 80, 'Staff'),
+      role: STAFF_ROLES.includes(it.role) ? it.role : 'Cashier',
+      grossSalary,
+      advanceDeduction,
+      tdsDeduction,
+      netPayable,
+    };
+  });
+  const totalGross = clampNum(cleanItems.reduce((a, it) => a + it.grossSalary, 0), 0, 100000000);
+  const totalAdvances = clampNum(cleanItems.reduce((a, it) => a + it.advanceDeduction, 0), 0, 100000000);
+  const totalTds = clampNum(cleanItems.reduce((a, it) => a + it.tdsDeduction, 0), 0, 100000000);
+  const totalNet = clampNum(cleanItems.reduce((a, it) => a + it.netPayable, 0), 0, 100000000);
+  const status: PayrollStatus = PAYROLL_STATUSES.includes(input.status) ? input.status : 'Draft';
+  const paymentMethod: PayrollPaymentMethod = PAYROLL_PAYMENT_METHODS.includes(input.paymentMethod)
+    ? input.paymentMethod
+    : 'Bank Transfer';
+
+  const clean: PayrollRunInput = {
+    runNo: clampStr(input.runNo, 40, `PR-${Date.now().toString().slice(-4)}`),
+    periodBs: clampStr(input.periodBs, 40, 'Current Month'),
+    date: safeDate(input.date),
+    items: cleanItems,
+    totalGross,
+    totalAdvances,
+    totalTds,
+    totalNet,
+    status,
+    paymentMethod,
+    accountName: clampStr(input.accountName, 80, ''),
+    notes: clampStr(input.notes, 240, ''),
+  };
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'users', uid, 'payrollRuns', id), {
+    ownerId: uid,
+    ...clean,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  if (status === 'Paid' && advanceIdsToRecover.length > 0) {
+    for (const advId of advanceIdsToRecover.slice(0, 40)) {
+      batch.update(doc(db, 'users', uid, 'staffAdvances', advId), {
+        status: 'Recovered',
+        recoveredInRunId: id,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  }
+  try {
+    await batch.commit();
+    return { id, ownerId: uid, ...clean };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function updatePayrollRunStatus(
+  uid: string,
+  runId: string,
+  status: PayrollStatus,
+  paymentMethod?: PayrollPaymentMethod,
+  accountName?: string
+): Promise<void> {
+  const path = `users/${uid}/payrollRuns/${runId}`;
+  const clean: Record<string, unknown> = {
+    status: PAYROLL_STATUSES.includes(status) ? status : 'Draft',
+    updatedAt: serverTimestamp(),
+  };
+  if (paymentMethod && PAYROLL_PAYMENT_METHODS.includes(paymentMethod)) {
+    clean.paymentMethod = paymentMethod;
+  }
+  if (accountName !== undefined) {
+    clean.accountName = clampStr(accountName, 80, '');
+  }
+  try {
+    await updateDoc(doc(db, 'users', uid, 'payrollRuns', runId), clean);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deletePayrollRun(uid: string, runId: string): Promise<void> {
+  const path = `users/${uid}/payrollRuns/${runId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'payrollRuns', runId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// ---- TDS Deduction Register ----
+export type TdsEntryInput = Omit<TdsEntry, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>;
+
+export async function createTdsEntry(uid: string, input: TdsEntryInput): Promise<TdsEntry> {
+  const id = makeSafeId('tds');
+  const path = `users/${uid}/tdsEntries/${id}`;
+  const category: TdsCategory = TDS_CATEGORY_NAMES.includes(input.category) ? input.category : 'Other';
+  const baseAmount = clampNum(Math.max(0.01, input.baseAmount), 0.01, 100000000);
+  const tdsRate = clampNum(input.tdsRate, 0, 50);
+  const tdsAmount = clampNum((baseAmount * tdsRate) / 100, 0, 50000000);
+  const clean: TdsEntryInput = {
+    refNo: clampStr(input.refNo, 40, `TDS-${Date.now().toString().slice(-4)}`),
+    date: safeDate(input.date),
+    periodBs: clampStr(input.periodBs, 40, 'Current Month'),
+    payeeName: clampStr(input.payeeName, 100, 'Payee'),
+    payeePan: clampStr(input.payeePan, 20, ''),
+    category,
+    baseAmount,
+    tdsRate,
+    tdsAmount: Number.isFinite(input.tdsAmount) && input.tdsAmount >= 0 ? clampNum(input.tdsAmount, 0, 50000000) : tdsAmount,
+    notes: clampStr(input.notes, 240, ''),
+  };
+  try {
+    await setDoc(doc(db, 'users', uid, 'tdsEntries', id), {
+      ownerId: uid,
+      ...clean,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { id, ownerId: uid, ...clean };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteTdsEntry(uid: string, entryId: string): Promise<void> {
+  const path = `users/${uid}/tdsEntries/${entryId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'tdsEntries', entryId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// ---- Tax Deposit / Filing Payment Logs ----
+export type TaxPaymentInput = Omit<TaxPayment, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>;
+
+export async function createTaxPayment(uid: string, input: TaxPaymentInput): Promise<TaxPayment> {
+  const id = makeSafeId('taxp');
+  const path = `users/${uid}/taxPayments/${id}`;
+  const kind: TaxPaymentKind = TAX_PAYMENT_KINDS.includes(input.kind) ? input.kind : 'VAT';
+  const paymentMethod: PayrollPaymentMethod = PAYROLL_PAYMENT_METHODS.includes(input.paymentMethod)
+    ? input.paymentMethod
+    : 'Bank Transfer';
+  const clean: TaxPaymentInput = {
+    voucherNo: clampStr(input.voucherNo, 40, `TAX-${Date.now().toString().slice(-4)}`),
+    date: safeDate(input.date),
+    periodBs: clampStr(input.periodBs, 40, 'Current Month'),
+    kind,
+    amount: clampNum(Math.max(0.01, input.amount), 0.01, 100000000),
+    paymentMethod,
+    notes: clampStr(input.notes, 240, ''),
+  };
+  try {
+    await setDoc(doc(db, 'users', uid, 'taxPayments', id), {
+      ownerId: uid,
+      ...clean,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { id, ownerId: uid, ...clean };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteTaxPayment(uid: string, paymentId: string): Promise<void> {
+  const path = `users/${uid}/taxPayments/${paymentId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'taxPayments', paymentId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}

@@ -34,6 +34,7 @@ export function CustomersSheet({
     phone: '',
     email: '',
     balanceDue: 0,
+    creditLimit: 0,
     notes: '',
   });
   const [saving, setSaving] = useState(false);
@@ -69,6 +70,21 @@ export function CustomersSheet({
         ),
         summary: (rows) => formatMoney(rows.reduce((a, r) => a + r.balanceDue, 0), currency),
       },
+      {
+        key: 'creditLimit',
+        header: 'Credit Limit',
+        mono: true,
+        align: 'right',
+        editable: false,
+        type: 'number',
+        getValue: (r) => r.creditLimit ?? 0,
+        format: (v) =>
+          Number(v) > 0 ? (
+            <span className="text-slate-600">{formatMoney(Number(v), currency)}</span>
+          ) : (
+            <span className="text-slate-300">—</span>
+          ),
+      },
       { key: 'notes', header: 'कैफियत', editable: false, getValue: (r) => r.notes },
     ],
     [currency]
@@ -79,7 +95,7 @@ export function CustomersSheet({
     setSaving(true);
     try {
       await onAdd(form);
-      setForm({ name: '', phone: '', email: '', balanceDue: 0, notes: '' });
+      setForm({ name: '', phone: '', email: '', balanceDue: 0, creditLimit: 0, notes: '' });
       setShowAdd(false);
     } finally {
       setSaving(false);
@@ -133,8 +149,8 @@ export function CustomersSheet({
             onClick={() =>
               exportSheetFile(
                 'Customers',
-                ['Customer Name', 'Phone', 'Email', 'Balance Due', 'Notes'],
-                filtered.map((c) => [c.name, c.phone, c.email, c.balanceDue, c.notes]),
+                ['Customer Name', 'Phone', 'Email', 'Balance Due', 'Credit Limit', 'Notes'],
+                filtered.map((c) => [c.name, c.phone, c.email, c.balanceDue, c.creditLimit ?? 0, c.notes]),
                 'xlsx'
               )
             }
@@ -245,15 +261,29 @@ export function CustomersSheet({
                   />
                 </div>
               </div>
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Email</label>
-                <input
-                  type="email"
-                  maxLength={120}
-                  value={form.email}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Credit Limit (Optional)</label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    placeholder="No limit"
+                    value={form.creditLimit || ''}
+                    onChange={(e) => setForm({ ...form, creditLimit: Math.max(0, Number(e.target.value) || 0) })}
+                    className="w-full px-3 py-2 font-mono tabular-nums border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Email</label>
+                  <input
+                    type="email"
+                    maxLength={120}
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
+                  />
+                </div>
               </div>
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Notes</label>

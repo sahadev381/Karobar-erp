@@ -170,6 +170,239 @@ export function exportSheetFile(
   XLSX.writeFile(wb, filename, format === 'csv' ? { bookType: 'csv' } : undefined);
 }
 
+export interface IrdBikriExportRow {
+  dateBs: string;
+  dateAd: string;
+  invoiceNo: string;
+  buyerName: string;
+  buyerPan: string;
+  totalSales: number;
+  exemptSales: number;
+  taxableSales: number;
+  vatRatePct: number;
+  vatAmount: number;
+  isReturn?: boolean;
+}
+
+export interface IrdKharidExportRow {
+  dateBs: string;
+  dateAd: string;
+  poNo: string;
+  supplierName: string;
+  supplierPan: string;
+  totalPurchase: number;
+  exemptPurchase: number;
+  taxablePurchase: number;
+  vatRatePct: number;
+  inputVat: number;
+  paymentStatus: string;
+  isReturn?: boolean;
+}
+
+export interface IrdComplianceExportData {
+  shopName: string;
+  panVatNo: string;
+  fiscalYear: string;
+  periodLabel: string;
+  inputVatModeLabel: string;
+  bikriRows: IrdBikriExportRow[];
+  kharidRows: IrdKharidExportRow[];
+}
+
+export function exportIrdComplianceWorkbook(data: IrdComplianceExportData) {
+  const wb = XLSX.utils.book_new();
+  const safeFy = (data.fiscalYear || 'ALL').replace(/[^a-zA-Z0-9_-]/g, '-');
+  const safeShop = data.shopName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 26) || 'Shop';
+
+  // Compute reference totals
+  const bikriGrossRows = data.bikriRows.filter((r) => !r.isReturn);
+  const bikriReturnRows = data.bikriRows.filter((r) => r.isReturn);
+
+  const grossSalesTotal = bikriGrossRows.reduce((a, r) => a + r.totalSales, 0);
+  const grossExemptTotal = bikriGrossRows.reduce((a, r) => a + r.exemptSales, 0);
+  const grossTaxableTotal = bikriGrossRows.reduce((a, r) => a + r.taxableSales, 0);
+  const grossOutputVat = bikriGrossRows.reduce((a, r) => a + r.vatAmount, 0);
+
+  const returnSalesTotal = bikriReturnRows.reduce((a, r) => a + r.totalSales, 0); // negative values
+  const returnExemptTotal = bikriReturnRows.reduce((a, r) => a + r.exemptSales, 0);
+  const returnTaxableTotal = bikriReturnRows.reduce((a, r) => a + r.taxableSales, 0);
+  const returnOutputVat = bikriReturnRows.reduce((a, r) => a + r.vatAmount, 0);
+
+  const netSalesTotal = grossSalesTotal + returnSalesTotal;
+  const netExemptTotal = grossExemptTotal + returnExemptTotal;
+  const netTaxableTotal = grossTaxableTotal + returnTaxableTotal;
+  const netOutputVat = grossOutputVat + returnOutputVat;
+
+  const kharidGrossRows = data.kharidRows.filter((r) => !r.isReturn);
+  const kharidReturnRows = data.kharidRows.filter((r) => r.isReturn);
+
+  const grossPurchases = kharidGrossRows.reduce((a, r) => a + r.totalPurchase, 0);
+  const returnPurchases = kharidReturnRows.reduce((a, r) => a + r.totalPurchase, 0); // negative values
+  const totalPurchases = data.kharidRows.reduce((a, r) => a + r.totalPurchase, 0);
+  const exemptPurchases = data.kharidRows.reduce((a, r) => a + r.exemptPurchase, 0);
+  const taxablePurchases = data.kharidRows.reduce((a, r) => a + r.taxablePurchase, 0);
+  const inputVatCredit = data.kharidRows.reduce((a, r) => a + r.inputVat, 0);
+  const netVatPayable = netOutputVat - inputVatCredit;
+
+  // Row index boundaries for Excel formulas (header occupies row 4)
+  const bikriDataStart = 5;
+  const bikriDataEnd = Math.max(bikriDataStart, bikriDataStart + data.bikriRows.length - 1);
+  const bikriTotalRow = data.bikriRows.length > 0 ? bikriDataEnd + 1 : bikriDataStart + 1;
+
+  const kharidDataStart = 5;
+  const kharidDataEnd = Math.max(kharidDataStart, kharidDataStart + data.kharidRows.length - 1);
+  const kharidTotalRow = data.kharidRows.length > 0 ? kharidDataEnd + 1 : kharidDataStart + 1;
+
+  // 1. VAT Reconciliation Summary Sheet
+  const summaryAoA: (string | number | XLSX.CellObject)[][] = [
+    ['GOVERNMENT OF NEPAL — IRD VAT COMPLIANCE SUMMARY (बिक्री तथा खरिद खाता सारांश)'],
+    ['Taxpayer / Shop Name', data.shopName, 'PAN / VAT No.', data.panVatNo || 'NOT SET'],
+    ['Fiscal Year (BS)', data.fiscalYear, 'Period', data.periodLabel],
+    ['Input VAT Mode', data.inputVatModeLabel, 'Generated On', todayIso()],
+    [],
+    ['Description', 'Amount (NRS)', 'Source / Note'],
+    ['Gross Sales Total (Inclusive of VAT)', Number(grossSalesTotal.toFixed(2)), `${bikriGrossRows.length} active invoices`],
+    ['Less: Sales Returns / Credit Notes', Number(returnSalesTotal.toFixed(2)), `${bikriReturnRows.length} credit notes`],
+    ['Net Sales Total', { t: 'n', f: `Bikri_Khata!F${bikriTotalRow}`, v: Number(netSalesTotal.toFixed(2)) }, 'Net of returns'],
+    ['Net Non-Taxable / Exempt Sales', { t: 'n', f: `Bikri_Khata!G${bikriTotalRow}`, v: Number(netExemptTotal.toFixed(2)) }, '0% VAT / Exempt supply'],
+    ['Net Taxable Sales (Base Value)', { t: 'n', f: `Bikri_Khata!H${bikriTotalRow}`, v: Number(netTaxableTotal.toFixed(2)) }, 'Subject to VAT'],
+    ['Net Output VAT Collected', { t: 'n', f: `Bikri_Khata!J${bikriTotalRow}`, v: Number(netOutputVat.toFixed(2)) }, 'From Bikri Khata'],
+    [],
+    ['Gross Purchases (Kharid Khata)', Number(grossPurchases.toFixed(2)), `${kharidGrossRows.length} purchase bills`],
+    ['Less: Purchase Returns / Debit Notes', Number(returnPurchases.toFixed(2)), `${kharidReturnRows.length} debit notes`],
+    ['Net Purchases Total', { t: 'n', f: `Kharid_Khata!F${kharidTotalRow}`, v: Number(totalPurchases.toFixed(2)) }, 'Net of debit notes'],
+    ['Net Non-Taxable / Non-VAT Purchases', { t: 'n', f: `Kharid_Khata!G${kharidTotalRow}`, v: Number(exemptPurchases.toFixed(2)) }, 'No VAT claimable'],
+    ['Net Taxable Purchases (Base Value)', { t: 'n', f: `Kharid_Khata!H${kharidTotalRow}`, v: Number(taxablePurchases.toFixed(2)) }, 'Eligible base value'],
+    ['Net Input VAT Credit', { t: 'n', f: `Kharid_Khata!J${kharidTotalRow}`, v: Number(inputVatCredit.toFixed(2)) }, data.inputVatModeLabel],
+    [],
+    [
+      netVatPayable >= 0 ? 'NET VAT PAYABLE TO IRD' : 'NET VAT CREDIT CARRY-FORWARD',
+      { t: 'n', f: 'B12-B19', v: Number(netVatPayable.toFixed(2)) },
+      'Output VAT minus Input VAT Credit',
+    ],
+    [],
+    ['Note: Verify all figures, supplier VAT invoices, debit notes, and credit notes with a registered auditor before filing at ird.gov.np.'],
+  ];
+  const wsSummary = XLSX.utils.aoa_to_sheet(summaryAoA);
+  wsSummary['!cols'] = [{ wch: 38 }, { wch: 20 }, { wch: 34 }, { wch: 18 }];
+  wsSummary['!merges'] = [
+    { s: { r: 0, c: 0 }, e: { r: 0, c: 3 } },
+    { s: { r: 22, c: 0 }, e: { r: 22, c: 3 } },
+  ];
+  XLSX.utils.book_append_sheet(wb, wsSummary, 'VAT_Summary');
+
+  // 2. Bikri Khata (Sales Register)
+  const bikriAoA: (string | number | XLSX.CellObject)[][] = [
+    ['बिक्री खाता — IRD Nepal Sales Register (Bikri Khata)'],
+    [`Taxpayer: ${data.shopName}`, `PAN/VAT: ${data.panVatNo || '—'}`, `FY: ${data.fiscalYear}`, `Period: ${data.periodLabel}`],
+    [],
+    [
+      'Date (BS)',
+      'Date (AD)',
+      'Invoice / CN No',
+      'Buyer Name',
+      'Buyer PAN',
+      'Total Sales (NRS)',
+      'Non-Taxable / Exempt (NRS)',
+      'Taxable Sales (NRS)',
+      'VAT Rate (%)',
+      'Output VAT (NRS)',
+    ],
+    ...data.bikriRows.map((r) => [
+      r.dateBs,
+      r.dateAd,
+      r.invoiceNo,
+      r.buyerName,
+      r.buyerPan,
+      Number(r.totalSales.toFixed(2)),
+      Number(r.exemptSales.toFixed(2)),
+      Number(r.taxableSales.toFixed(2)),
+      Number(r.vatRatePct.toFixed(1)),
+      Number(r.vatAmount.toFixed(2)),
+    ]),
+  ];
+  if (data.bikriRows.length === 0) {
+    bikriAoA.push(['', '', 'No records', '', '', 0, 0, 0, 0, 0]);
+  }
+  bikriAoA.push([
+    'NET TOTAL',
+    '',
+    '',
+    '',
+    '',
+    { t: 'n', f: `SUM(F${bikriDataStart}:F${bikriDataEnd})`, v: Number(netSalesTotal.toFixed(2)) },
+    { t: 'n', f: `SUM(G${bikriDataStart}:G${bikriDataEnd})`, v: Number(netExemptTotal.toFixed(2)) },
+    { t: 'n', f: `SUM(H${bikriDataStart}:H${bikriDataEnd})`, v: Number(netTaxableTotal.toFixed(2)) },
+    '',
+    { t: 'n', f: `SUM(J${bikriDataStart}:J${bikriDataEnd})`, v: Number(netOutputVat.toFixed(2)) },
+  ]);
+  const wsBikri = XLSX.utils.aoa_to_sheet(bikriAoA);
+  wsBikri['!cols'] = [
+    { wch: 13 }, { wch: 12 }, { wch: 24 }, { wch: 24 }, { wch: 13 },
+    { wch: 16 }, { wch: 20 }, { wch: 17 }, { wch: 11 }, { wch: 16 },
+  ];
+  wsBikri['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 9 } }];
+  XLSX.utils.book_append_sheet(wb, wsBikri, 'Bikri_Khata');
+
+  // 3. Kharid Khata (Purchase Register)
+  const kharidAoA: (string | number | XLSX.CellObject)[][] = [
+    ['खरिद खाता — IRD Nepal Purchase Register (Kharid Khata)'],
+    [`Taxpayer: ${data.shopName}`, `PAN/VAT: ${data.panVatNo || '—'}`, `FY: ${data.fiscalYear}`, `Period: ${data.periodLabel}`],
+    [],
+    [
+      'Date (BS)',
+      'Date (AD)',
+      'PO / Bill No',
+      'Supplier Name',
+      'Supplier PAN',
+      'Total Purchase (NRS)',
+      'Non-Taxable / Non-VAT (NRS)',
+      'Taxable Purchase (NRS)',
+      'VAT Rate (%)',
+      'Input VAT (NRS)',
+      'Payment Status',
+    ],
+    ...data.kharidRows.map((r) => [
+      r.dateBs,
+      r.dateAd,
+      r.poNo,
+      r.supplierName,
+      r.supplierPan,
+      Number(r.totalPurchase.toFixed(2)),
+      Number(r.exemptPurchase.toFixed(2)),
+      Number(r.taxablePurchase.toFixed(2)),
+      Number(r.vatRatePct.toFixed(1)),
+      Number(r.inputVat.toFixed(2)),
+      r.paymentStatus,
+    ]),
+  ];
+  if (data.kharidRows.length === 0) {
+    kharidAoA.push(['', '', 'No records', '', '', 0, 0, 0, 0, 0, '']);
+  }
+  kharidAoA.push([
+    'NET TOTAL',
+    '',
+    '',
+    '',
+    '',
+    { t: 'n', f: `SUM(F${kharidDataStart}:F${kharidDataEnd})`, v: Number(totalPurchases.toFixed(2)) },
+    { t: 'n', f: `SUM(G${kharidDataStart}:G${kharidDataEnd})`, v: Number(exemptPurchases.toFixed(2)) },
+    { t: 'n', f: `SUM(H${kharidDataStart}:H${kharidDataEnd})`, v: Number(taxablePurchases.toFixed(2)) },
+    '',
+    { t: 'n', f: `SUM(J${kharidDataStart}:J${kharidDataEnd})`, v: Number(inputVatCredit.toFixed(2)) },
+    '',
+  ]);
+  const wsKharid = XLSX.utils.aoa_to_sheet(kharidAoA);
+  wsKharid['!cols'] = [
+    { wch: 13 }, { wch: 12 }, { wch: 18 }, { wch: 24 }, { wch: 13 },
+    { wch: 17 }, { wch: 22 }, { wch: 18 }, { wch: 11 }, { wch: 16 }, { wch: 14 },
+  ];
+  wsKharid['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 10 } }];
+  XLSX.utils.book_append_sheet(wb, wsKharid, 'Kharid_Khata');
+
+  XLSX.writeFile(wb, `${safeShop}_IRD_Compliance_Pack_${safeFy}_${todayIso()}.xlsx`);
+}
+
 export function downloadTemplate(target: 'inventory' | 'sales' | 'expenses') {
   if (target === 'inventory') {
     exportSheetFile(

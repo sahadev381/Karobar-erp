@@ -24,6 +24,12 @@ import {
   ShieldCheck,
   Store,
   ShoppingBag,
+  FileCheck2,
+  HandCoins,
+  ClipboardList,
+  Repeat,
+  BookOpenCheck,
+  Search,
   Menu,
   X,
 } from 'lucide-react';
@@ -32,6 +38,7 @@ import { formatBsLong, getNepaliFiscalYear } from '../lib/nepaliDate';
 import { ActiveCellInfo } from './SpreadsheetGrid';
 import { PWAInstallButton } from './PWAInstallButton';
 import { OfflineIndicator } from './OfflineIndicator';
+import { OpsAlertItem, OpsAlertsBell } from './OpsAlertsBell';
 import { useLanguage } from '../context/LanguageContext';
 
 interface NavItem {
@@ -49,6 +56,7 @@ const NAV_GROUPS: { titleNe: string; titleEn: string; items: NavItem[] }[] = [
       { id: 'dashboard', ne: 'सारांश', en: 'Dashboard', icon: LayoutDashboard },
       { id: 'daybook', ne: 'डेबुक', en: 'Daybook', icon: BookOpen },
       { id: 'reports', ne: 'रिपोर्ट', en: 'Reports', icon: BarChart3 },
+      { id: 'ird-register', ne: 'बिक्री/खरिद खाता', en: 'IRD Khata', icon: FileSpreadsheet },
     ],
   },
   {
@@ -58,6 +66,8 @@ const NAV_GROUPS: { titleNe: string; titleEn: string; items: NavItem[] }[] = [
       { id: 'pos', ne: 'छिटो POS', en: 'Quick POS', icon: ScanBarcode },
       { id: 'sales', ne: 'बिक्री बिल', en: 'Sales Invoices', icon: ReceiptText },
       { id: 'estimates', ne: 'कोटेशन / अनुमान', en: 'Estimates', icon: FileText },
+      { id: 'challans', ne: 'डेलिभरी चालान', en: 'Delivery Challans', icon: ClipboardList },
+      { id: 'recurring', ne: 'दोहोरिने बिल', en: 'Recurring Bills', icon: Repeat },
       { id: 'bill-designer', ne: 'बिल डिजाइनर', en: 'Bill Designer', icon: FilePenLine },
     ],
   },
@@ -84,7 +94,10 @@ const NAV_GROUPS: { titleNe: string; titleEn: string; items: NavItem[] }[] = [
     titleEn: 'Money & Tools',
     items: [
       { id: 'payments', ne: 'भुक्तानी', en: 'Payments', icon: ArrowDownLeft },
+      { id: 'cheques', ne: 'चेक (PDC)', en: 'Cheques (PDC)', icon: FileCheck2 },
+      { id: 'deposits', ne: 'अग्रिम र धरौटी', en: 'Advances & Deposits', icon: HandCoins },
       { id: 'accounts', ne: 'नगद र बैंक', en: 'Cash & Bank', icon: Landmark },
+      { id: 'journals', ne: 'जर्नल र ट्रायल', en: 'Journals & TB', icon: BookOpenCheck },
       { id: 'expenses', ne: 'खर्चहरू', en: 'Expenses', icon: Wallet },
       { id: 'formulas', ne: 'सूत्र पाना', en: 'Formula Sheet', icon: Calculator },
       { id: 'staff', ne: 'कर्मचारी र भूमिका', en: 'Staff & Roles', icon: ShieldCheck },
@@ -96,9 +109,12 @@ const SHEET_LABELS: Record<SheetId, { ne: string; en: string }> = {
   dashboard: { ne: 'सारांश', en: 'Dashboard' },
   daybook: { ne: 'डेबुक (दैनिक खाता)', en: 'Daybook' },
   reports: { ne: 'व्यापार रिपोर्ट', en: 'Business Reports' },
+  'ird-register': { ne: 'IRD बिक्री / खरिद खाता', en: 'IRD Sales & Purchase Register' },
   pos: { ne: 'छिटो POS', en: 'Quick POS' },
   sales: { ne: 'बिक्री बिलहरू', en: 'Sales Invoices' },
   estimates: { ne: 'कोटेशन र अनुमान', en: 'Estimates & Quotes' },
+  challans: { ne: 'डेलिभरी चालान', en: 'Delivery Challans' },
+  recurring: { ne: 'दोहोरिने बिल', en: 'Recurring Bills' },
   'bill-designer': { ne: 'बिल डिजाइनर र कार्ड', en: 'Bill Designer & Card' },
   storefront: { ne: 'वेब स्टोरफ्रन्ट बिल्डर', en: 'Storefront Builder' },
   'online-orders': { ne: 'अनलाइन अर्डर इनबक्स', en: 'Online Orders' },
@@ -107,7 +123,10 @@ const SHEET_LABELS: Record<SheetId, { ne: string; en: string }> = {
   customers: { ne: 'ग्राहक सूची', en: 'Customers' },
   suppliers: { ne: 'आपूर्तिकर्ता सूची', en: 'Suppliers' },
   payments: { ne: 'भुक्तानी लेनदेन', en: 'Payments' },
+  cheques: { ne: 'चेक ट्र्याकर (PDC)', en: 'Cheques (PDC)' },
+  deposits: { ne: 'अग्रिम र धरौटी', en: 'Advances & Deposits' },
   accounts: { ne: 'नगद र बैंक खाता', en: 'Cash & Bank Accounts' },
+  journals: { ne: 'जर्नल र ट्रायल ब्यालेन्स', en: 'Journals & Trial Balance' },
   expenses: { ne: 'खर्च विवरण', en: 'Expenses' },
   formulas: { ne: 'सूत्र पाना', en: 'Formula Sheet' },
   staff: { ne: 'कर्मचारी र भूमिका', en: 'Staff & Roles' },
@@ -151,6 +170,8 @@ interface WorkbookShellProps {
   offlinePendingCount?: number;
   offlineSyncing?: boolean;
   onSyncOfflineQueue?: () => void;
+  onOpenSearch?: () => void;
+  opsAlerts?: OpsAlertItem[];
   children: ReactNode;
 }
 
@@ -175,6 +196,8 @@ export function WorkbookShell({
   offlinePendingCount,
   offlineSyncing,
   onSyncOfflineQueue,
+  onOpenSearch,
+  opsAlerts = [],
   children,
 }: WorkbookShellProps) {
   const { lang, setLang, t } = useLanguage();
@@ -435,6 +458,25 @@ export function WorkbookShell({
                 EN
               </button>
             </div>
+
+            {onOpenSearch && (
+              <button
+                type="button"
+                onClick={onOpenSearch}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+                title="Quick search (/ or Ctrl+K)"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">{t('खोज्नुहोस्', 'Search')}</span>
+                <kbd className="hidden xl:inline text-[10px] font-mono text-slate-500 bg-white px-1 rounded border border-slate-200">/</kbd>
+              </button>
+            )}
+
+            <OpsAlertsBell
+              activeRole={activeRole}
+              alerts={opsAlerts}
+              onSelectSheet={onSelectSheet}
+            />
 
             <PWAInstallButton compact />
             <button

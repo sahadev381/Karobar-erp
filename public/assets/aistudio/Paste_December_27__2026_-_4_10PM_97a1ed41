@@ -1,0 +1,539 @@
+# Recon map: BahiKhata / SAS (sas.technica.com.np) (web, Next.js)
+
+Scope: **Deep study only (no build started)** — tab-by-tab, page-by-page map of the whole
+accounting system behind `https://sas.technica.com.np/dashboard`, using:
+- **REA** (`morluto/rea`, skill `reverse-engineer-anything`): prior investigation evidence
+  `investigation.cany/evidence/a1/ev_a1ab…` (30 scripts, 194 routes, webpack) + fresh CLI run
+  `rea-agents@6.8.0 analyze-javascript-application` — full-tree run hit the per-source
+  provider timeout, so it was re-run on a 3-chunk subset (dashboard page + app layout + nav
+  registry) with `--analysis-timeout-ms 600000`: **Evidence `ev_5f72bdb51e482b444a226b1f1432545d00dfc65cd8bfbd3489af2946be486918`**
+  (route inventory: 51 routes / 88 occurrences from those 3 chunks alone; semantic graph
+  17,785 nodes, 27,931 relations, 6,545 unknowns — coverage incomplete by design, unknowns are explicit).
+  REA MCP tools were not connected in this session, so the CLI fallback was used throughout.
+- **replica-skill** (`Jakeschincariol/replica-skill`, skill `replica-recon`): this document's
+  structure — screen inventory, flows, components, inferred data model, `features.csv`.
+
+For: the account owner who supplied the login (study first, build later on instruction)
+Date: 2026-12-27
+
+> Clean-room note (replica-recon rule): this map records *what the app does* — screens,
+> flows, fields, statuses, endpoint shapes — in our own words. No original source code,
+> copy, logo or assets are reproduced. Live login with the supplied credentials returned
+> **401 Invalid email or password** (verified in browser and via `POST /api/auth/login`),
+> so pages behind login were studied from the app's own client bundles (REA route),
+> not from a signed-in session. Runtime-only behaviour (exact server validation, response
+> payloads) is marked as inferred/guess where applicable.
+
+## Sources
+
+| # | source | URL | notes |
+| --- | --- | --- | --- |
+| 1 | live app (login) | https://sas.technica.com.np/login | public shell; supplied credentials → 401 |
+| 2 | dashboard route | https://sas.technica.com.np/dashboard | RSC payload → current page chunk |
+| 3 | help centre (in-app) | https://sas.technica.com.np/help | help articles system (`help.*` keys) |
+| 4 | prior capture | `capture/` (HAR, screenshots, how-it-works) | login/signup/forgot at 1440/768/390 |
+| 5 | bundle evidence (REA) | `investigation.cany/evidence/` | JS graph, 194 routes |
+| 6 | i18n dictionaries (en/ne) | chunk `8101-…js` | 3,846 keys — every label in the app, both languages |
+
+## Core loop
+
+Record sales & purchases with 13% VAT in Bikram Sambat, take/give money against them,
+watch stock + cash/bank move, and file Nepal's VAT/TDS returns from the same books —
+with the dashboard telling you, every morning, what needs attention today.
+
+## How the shell works (all tabs share this)
+
+- **Rail sections (11)** in order: Home `/dashboard`, Sales `/sales`, Purchase `/expenses`,
+  Accounting `/accountant/journals`, Inventory `/sales/products`, POS `/pos` (counter),
+  Payroll `/staff/employees`, Taxes `/taxes`, Reports `/reports` (hub), Configurations
+  `/settings`, Help `/help`. Order values 10–110; `childSurface` panel (expanding list) or
+  hub (Reports shelves). Menu visibility is per-business configurable (`/settings/menus`,
+  "menus off" empty state), collapsed groups persist in `localStorage bk.nav.groups`,
+  active item = crimson inset bar.
+- **Topbar**: global search (`/search?q=`, ⌘-style `/` focus), notification bell
+  (ops-alerts builder, unseen count in `localStorage bk.notif.seen.{businessId}`, "Mark all read"),
+  business switcher, profile/account menu, appearance (theme / density / look: classic vs new).
+- **Live updates**: SSE `GET /businesses/{id}/events` (Bearer) re-fetches widgets on any change.
+- **List shell** (every list): search box, status chips (All/Drafts/Unpaid…), saved views
+  (`bk.views.*` localStorage + named views), "Show more" pagination, row counts
+  ("N shown · filtered from M"), summary endpoint per module (`/invoices/summary`, `/bills/summary`…).
+- **Entry editor** (every document form): party picker with inline create, BS/AD date,
+  line grid (description, qty, rate, disc% or Rs, VAT%, Alt Qty/UoM conversion for pack units,
+  stock hint "available after this document", serial-number capture for tracked items,
+  Enter on last rate adds a line), bill-level discount, "prices include VAT (13%)" toggle,
+  TSC/service-charge lines, remarks (printed), unsaved-changes discard dialog,
+  Save draft vs Issue (issue = official number, locked), Preview, print templates
+  (Classic/Minimal/Modern, logo, accent colour), amount-in-words, share links (`POST /shares`).
+- **Document detail**: status actions (issue/post/void…), apply deposits/advances
+  (matching OLDEST_FIRST / BY_HAND / NONE), record receipt/payment inline, attachments
+  (Files tab, quota endpoint, 10 MB/photo+PDF hint), activity timeline
+  (`GET /activity/entity/{id}`), admin-only delete to Deleted Records bin.
+- **Money**: formatter shows `रु` with en-IN grouping; all dates dual BS (primary) + AD.
+
+## Tabs (page by page)
+
+### 0 · Auth & onboarding (no shell)
+| ID | screen | route | purpose / key facts |
+| --- | --- | --- | --- |
+| S-A1 | Log in | `/login` | email+password → `POST /api/auth/login`; two-step branch (`/login?reason=two-step`); `x-bk-client` header; lockout message key |
+| S-A2 | Sign up | `/signup` | `POST /auth/register` → onboarding |
+| S-A3 | Forgot password | `/forgot-password` | `POST /auth/forgot-password` |
+| S-A4 | Onboarding | `/onboarding` | `POST /businesses` — create business, PAN, VAT registration date (drives VAT notes everywhere) |
+| S-A5 | Two-step login | `/login` (step) | `POST /auth/login/two-step`; setup/confirm/disable/recovery-codes under `/auth/two-step*` |
+| S-A6 | Sign-in security | `/account/security` | two-step enrolment (41 keys) |
+
+### 1 · Home — Dashboard (`/dashboard`) — studied separately in `capture/dashboard-deep-study.md`
+QuickLinks (9 tiles) → Today totals (sales/purchases/receipts/payments vs yesterday) →
+KPI strip (Money in/out this month, Receivables, Payables, Cash & Bank, Net VAT + filing due) →
+My Day (collections today, till open) → 6-month trend SVG + Needs Attention →
+AR/AP aging cards + This-month card → VAT-this-year month tiles → Top debtors (Remind modal) /
+Quotation pipeline / Needs action groups / Cheques in hand → Recent documents.
+22 API calls; SSE refetch. States: all-clear message, skeletons, permission-hidden widgets.
+
+### 2 · Sales (`/sales`, menus:[sales])
+| screen | route | APIs / notes |
+| --- | --- | --- |
+| Sales invoices (list) | `/sales` | chips All/Drafts/Unpaid; `GET /invoices/summary`; cols No./Customer/Date/Total/status |
+| Invoice form | `/sales/invoices/new`, `/[id]`, `/[id]/edit` | editor above; from-challan mode (no discount), manual/handwritten bill number path, credit-limit warning (never blocks), deposits apply, `POST/PATCH/DELETE /invoices[/{id}]`, shares, serials via `/reports/in-stock-serials?itemId=` |
+| Quotations | `/sales/quotations[/new\|/[id]]` | statuses DRAFT/SENT/ACCEPTED…; validity date; convert to invoice/challan |
+| Delivery challans | `/sales/challans…` | `GET/POST /sales-challans`; delivered→not-billed feeds dashboard |
+| Delivery photos | `/sales/delivery-photos` | `GET /delivery-photos`, attachments; feeds ops-alerts |
+| Receipts | `/sales/receipts…` | allocation to invoices OLDEST_FIRST/BY_HAND, bank/cash/cheque modes, attachments |
+| Advance receipts (deposits) | `/sales/deposits` | kind ADVANCE/SECURITY, apply/refund |
+| Customers | `/sales/customers…` | form sections Identity/Contact/Terms/Bank/Notes; credit limit + credit days; links to a vendor (settle customer↔vendor balances, `party.*` error family); customer 360 = statement + open invoices (`/customers/{id}` detail) |
+| Items | `/sales/products…` (also Inventory tab) | GOODS/SERVICE, categories, pack unit ("Bigger unit you buy in"), serial tracking, HS code, TSC flag, VAT-exempt, income/purchase accounts auto-suggest (`/accounts/suggest-code`), menu picture (POS tile, shrunk 480px), low-stock threshold |
+| Sales returns | `/sales/returns?new=1` | credit notes (`GET /credit-notes/summary`) |
+| Recurring | `/sales/recurring[/new\|/[id]/edit]` | templates + monthly schedule (day-of-month or last day, BS months 29–32d), generates **drafts only** — user posts |
+| Other receipts | `/sales/other-receipts…` | voucher `ovr.*`, under Accounting section in nav registry |
+
+### 3 · Purchase (`/expenses`, menus:[purchases])
+Mirror of Sales: Purchase bills list `/expenses` (`GET /bills/summary`, bill form with
+purchase-challan prefill `GET /purchase-challans/bill-prefill?ids=`, DEFECTIVE serials on detail),
+Purchase orders (`/purchase-orders`, SENT→not-billed), Purchase challans (`/expenses/challans`,
+received-not-billed count feeds dashboard), Payments, Expenses (`/expenses/other`, expense
+categories + dimensions), Purchase returns (debit notes, `/debit-notes/summary`),
+Vendors (mirror of Customers incl. customer-linking + Adjust screen).
+
+### 4 · Accounting (`/accountant`, menus:[accounting])
+| screen | route | notes |
+| --- | --- | --- |
+| Journals | `/accountant/journals[/new\|/[id]/edit]` | double-entry lines; party lines can match open docs (JV_MATCH_MISMATCH, JV_EXCEEDS_OPEN, JV_CHEQUE_COVERED); `PUT /journals/`; approval amend flow (JOURNAL_AMEND) |
+| Cash/Bank Voucher | `/accountant/cash-bank…` | one voucher type behind receipts/payments/other receipts/other payments; allocation OLDEST_FIRST/BY_HAND/NONE; `PUT /cash-bank-vouchers/` |
+| Other receipts / payments | `/sales/other-receipts`, `/expenses/other-payments` | same voucher engine, income/expense accounts |
+| Bank & cash accounts | `/banking` | balances list + inter-account transfers (`POST /transfers`) |
+| Passbook (statement) | `/banking/statement` | GL of bank account (`GET /reports/gl?accountId=`) |
+| Cheques (PDC) | `/banking/cheques` | cheque books, RECEIVED/ISSUED × PENDING/DEPOSITED/CLEARED/BOUNCED/VOID, ACCRUAL/MEMO/LEGACY kinds (78 keys — the deepest single form family) |
+| Bank reconciliation | `/banking/reconcile` | statement lines import + match (`POST /statement-lines/`) |
+| Petty cash | `/banking/petty-cash` | float + expense (`POST /petty-cash/expense`), transfers |
+| Chart of accounts | `/settings/accounts…` | code bands per type, parent/child, suggest-code, archive rules (PARENT_HAS_HISTORY), Ledger 360 per account |
+
+### 5 · Inventory (`/sales/products`, menus:[])
+Items list is the landing tab. Stock lives on the item (stock unit, pack conversion,
+serials in/out, warranties, defective/RMA). Opening stock (`/inventory/opening-stock`,
+`POST /inventory/opening-stock`, one-shot guard OPENING_STOCK_EXISTS), Print labels
+(`/inventory/print-labels`, barcode labels per item/serial), item categories + units +
+outlet prices live under Configurations but surface here. `/inventory` itself is **not** a page (404).
+
+### 6 · Counter / POS (`/pos`, menus:[sales]) + Technician (`/technician`)
+Standalone full-screen app (outside the `(app)` shell). 576 `pos.*` keys: retail counter
+(cart, serial scan, discount limits, credit sale needs named customer, cash/QR/card/cheque
+buckets, change due, held bills, day-end till) **and** restaurant mode (outlets, floor areas,
+tables, kitchen stations routing by category, orders, send-to-kitchen/KOT print, merge/move/
+split dishes, cancel dish/order with reason, service charge, bill-again). Till sessions list
+at `/sales/till-sessions` + detail (`/sales/till-sessions/{id}`: float, cash taken, expected
+vs counted, over/short posted to Cash Over/Short 5950). Technician screen (`/technician`):
+own delivery-photo queue (`GET /delivery-photos/mine`, clients search). **Limitation:** the
+POS page chunk returned 404 on every fetch during this study (deployment rotated mid-study);
+POS detail above comes from the i18n dictionary + till/technician pages + dashboard hooks.
+
+### 7 · Payroll (`/staff/employees`, menus:[payroll])
+Employees CRUD (archivable), Payroll runs (`GET/POST /payroll-runs`, settings
+`GET/PATCH /payroll/settings` — salary components, TDS/SSF-style deductions inferred),
+Salary advances (`/advances`, recover from payroll), Staff opening balances
+(`/payroll-openings`, payables posting). Activity strings confirm: "Changed salary per
+employee", "Paid opening salary".
+
+### 8 · Taxes (`/taxes`, menus:[taxes])
+| screen | route | APIs |
+| --- | --- | --- |
+| Taxes home | `/taxes` | filing calendar (`/reports/filing-calendar?months=6`), manual filings CRUD (`/filings`) |
+| VAT return | `/taxes/vat` | `/reports/vat-monthly?fy=`, `/reports/vat-return?period=`, tax payments (`/tax-payments?kind=VAT`) — record payments against periods |
+| VAT return form | `/taxes/vat-return-form` | printable government-form layout (13% boxes) |
+| VAT sales register | `/taxes/bikri-khata` | Bikri Khata from `/reports/vat-return?from=` |
+| VAT purchase register | `/taxes/kharid-khata` | Kharid Khata, same endpoint family |
+| eTDS return | `/taxes/etds` | `/reports/etds?period=` — TDS by payee/category |
+| Anusuchi 13 | `/taxes/anusuchi-13` | `/reports/anusuchi13?from=` |
+| IRD pack | `/taxes/ird-pack` | `/reports/ird-pack?period=` — period-zip of registers |
+
+### 9 · Reports (`/reports`, hub) — shelves: Financial · Ledgers · Parties · Trade · Registers · Stock · Serials
+~45 report pages (full list in appendix). Every report shares one shell: fiscal-year/period +
+as-of (BS) pickers, saved views (`/report-views` CRUD per reportKey), print/export.
+Financial: P&L (+monthly, cost-centre dimension), Balance sheet, Cash flow, Trial balance.
+Ledgers: GL per account, Ledger monthly, Day book, Daily summary, Statement (single party),
+Party statements, Outstanding. Parties: AR/AP aging, Party transactions, Payment reminders,
+Balance confirmations (shareable). Trade: Sales/Purchase registers (+serial registers),
+Received-not-billed, Discounts given, Collections by method/agent, Expense categories,
+Money accounts, Entered-by, Cheque register. Stock: Valuation (`/inventory/valuation`),
+Profitability, Product register, Stock movement, Slow-moving, Purchased-vs-sold (item-flow).
+Serials: Serial lookup, In-stock serials, Serial sales, Defective/RMA, Warranties expiring.
+`/reports/browse/{shelf}` hub pages group them; `/reports/pending-actions`, `/my-day`,
+`/ops-alerts`, `/vat-return`, `/reminders` are **API-only, not pages** (404 as routes).
+
+### 10 · Configurations (`/settings`)
+Business profile (logo ≤150 KB, accent colour, quotation template Classic/Minimal/Modern +
+numbering), Document numbering (`/numbering` per doc type), Units, Item categories,
+Outlet prices (per-outlet price lists), Analysis dimensions (AGENT/AREA/COST_CENTRE lists),
+Menus (enable/hide rail sections per business), Fiscal years (BS, period lock → lock-date
+errors everywhere), Chart of accounts (see Accounting), Opening balances
+(`POST /opening-balance` + status, posts journals), Team (members, invites, role assign,
+two-step requirement toggle), Roles & permissions (matrix over the `sales/purchases/
+reports.*/banking/settings` keys seen in `qp()` checks; outlet scoping via `/pos/outlets`),
+Import data (guided importers per module), Export your data (backup config: schedule,
+test, run-now, download), Activity (audit log, `/activity?`), Deleted records
+(admin-delete bin with per-type restore).
+
+### 11 · Help (`/help`, `/help/[slug]`)
+In-app help centre — article list + article pages (13 `help.*` keys on the index).
+Global: Approvals inbox (`/approvals`: entry-approval workflow — approve/reject/amend
+documents & vouchers, tabs mine/awaiting, attachments quota), Search (global, `/search?q=`),
+Support sessions & Subscription exist in nav/API (`/support-sessions`, `/subscription`)
+but returned no page chunk unauthenticated — **unknown/complexity: probable modal/embedded flows**.
+
+## Flows
+
+```
+F01 Sell on credit        S-invoice(new) -> Issue -> customer gets share/print
+    happy clicks: New(1) pick customer(1) lines(3) Issue(1) = 6   edge: over credit limit (warn only), challan-sourced (no discount), manual bill number
+F02 Make invoice from challan   Delivery challan -> Delivered -> New invoice (prefilled, locked lines)
+F03 Take money            Receipt -> allocate OLDEST_FIRST or pick bills BY_HAND -> dashboard AR drops
+F04 Buy stock             PO(Sent) -> Purchase challan(Received) -> Bill (prefill) -> Post -> stock +
+F05 Pay supplier          Payment -> allocate bills -> AP drops; cheque PDC -> Deposited -> Cleared / Bounced
+F06 Day at the counter    Open till (float) -> POS sales/orders -> kitchen -> bill -> Close till (over/short journal) 
+F07 Month-end close       Journals + cash/bank vouchers -> Trial balance -> P&L/BS -> lock period
+F08 File VAT              Bikri+Kharid -> VAT return period -> record tax payment -> filing marked (calendar)
+F09 File TDS              eTDS by period/payee -> Anusuchi 13 -> IRD pack download
+F10 Chase money           Dashboard top debtor -> Remind (template, POST /customers/{id}/reminders) -> lastRemindedAt
+F11 Approve an entry      Maker edits doc -> Approvals inbox -> Approver approve/reject -> amended doc (AMEND docTypes)
+F12 Set up a business     Signup -> Onboarding (POST /businesses) -> FY, numbering, CoA openings -> import -> first invoice
+F13 Payroll               Employees -> run payroll -> advances recovered -> payables paid
+F14 Reconcile bank        Import statement lines -> match to GL -> balance agrees
+```
+
+## Components
+
+| component | variants | states | used on |
+| --- | --- | --- | --- |
+| Rail nav / panel / hub shelves | sections × menus config, collapsed | active, hidden-by-menus, badge counts | all app pages |
+| List shell | search, chips, saved views, show-more | empty, filtered, loading skeleton | every list |
+| Entry editor | invoice/bill/quotation/challan/return/voucher/journal/receipt | draft, issued-locked, manual-bill, from-challan | all doc forms |
+| Party form | sections Identity/Contact/Terms/Bank/Notes + Files | link/unlink customer↔vendor | customers, vendors |
+| Money input / formatter | `रु` en-IN, amount-in-words | creditable/due colouring | everywhere |
+| BS date picker + period labels | daily, monthly (BS month), FY | locked-period error | everywhere |
+| Doc detail actions | issue/post/void/share/print/apply-deposit | permission-hidden, confirm dialogs | doc details |
+| Notifications dropdown | ops-alerts builder items (8 tones/icons) | unseen badge, mark-all-read | topbar + dashboard |
+| Toasts | success/error bottom-right stack | — | all mutations |
+| Print templates | Classic/Minimal/Modern, logo+accent | preview | invoices/quotations/receipts |
+| Attachments (Files) | photo/PDF ≤10 MB, quota meter | quota-exceeded, upload-failed | parties, docs, approvals |
+| Serial picker | scan/IMEI per line | missing-serial block | invoices, bills, POS |
+| Aging bar / trend SVG / VAT tiles | dashboard widgets | empty→hidden, all-clear | dashboard |
+
+## Inferred data model
+
+```
+Business        id, name, legalName, pan, vatRegisteredFrom(BS), address1/2, phone, email,
+                logo, accentColor, quoteStyle(classic|minimal|modern), quoteNumbering{prefix,padding,start,includeFy}, currentFy
+                evidence: S-settings/business form keys biz.*; confidence high
+User/Member     id, name, email, roleId, twoStep{enabled}, status   evidence: /settings/team APIs; high
+Role            id, name, permissions{ sales|purchases|reports.financial|… : view|edit }, outletIds?  evidence: qp() keys + /roles; high
+Customer        id, name, pan, phone, phone2, email, contactPerson, address, creditLimit, creditDays,
+                openingBalance, bank{name,branch,accountNo}, linkedVendorId?, archived, lastRemindedAt
+                evidence: cust./party.* keys; high
+Vendor          same shape as Customer (linkedCustomerId?)  evidence: mirror screens; high
+Item            id, code(auto ITM-0001), name, kind(GOODS|SERVICE), categoryId, description, hsCode,
+                stockUnitId, packUnit{name, perStockQty}, purchasePrice, salePrice, vatExempt, tscApplicable,
+                trackSerials, lowStockAt, incomeAccountId, purchaseAccountId, menuPicture, archived
+                evidence: prod.* keys + /items APIs; high
+ItemCategory    id, name (POS counter tabs)   evidence: cat.* ; high
+Unit            id, name, symbol (base for pack conversion)  evidence: unit.*; high
+Outlet          id, name, floors[], tables[], kitchenStations[], paymentModes[]  evidence: activity strings (3637 chunk), pos.* keys; medium
+Invoice         id, docNo(official on issue), manualNo?, customerId, dateBs, dueDate, agent/area/costCentre dims,
+                lines[{itemId?, desc, qty, altQty, uom, rate, discPct|discRs, vatPct, hsCode, serials[], tsc}],
+                pricesIncludeVat, billDiscount, serviceCharge, tsc, taxable, vat, total, status(DRAFT|ISSUED|PARTIAL|PAID|OVERDUE|CANCELLED),
+                payment{mode CASH|BANK|CHEQUE|CREDIT, bankAccountId, chequeId?}, remarks, shares[]
+                evidence: inv./entry.* keys, POST /invoices; high (payload fields medium)
+Quotation       like Invoice + validUntil, status(DRAFT|SENT|ACCEPTED|CONVERTED|EXPIRED), quoteNo  evidence: quo.* + dashboard pipeline; high
+SalesChallan    party, lines, status(DRAFT|DELIVERED|INVOICED), invoicedId?  evidence: chl.* + /sales-challans; high
+Receipt         voucher lines: allocations[{invoiceId, amount, mode OLDEST_FIRST|BY_HAND}] on cbv engine  evidence: rct.* + cbv.*; medium
+Deposit         customerId, amount, kind(ADVANCE|SECURITY), status(OPEN|APPLIED|REFUNDED)  evidence: dep.* + pending kinds; high
+CreditNote      against invoice, lines, reason  evidence: ret.* + /credit-notes/summary; medium
+Recurring       template{customerId, lines, dayMode(NUMBER|LAST_DAY), dayOfMonth, firstRunBs, endDate?, active} -> generated Draft invoices
+                evidence: rcr.* keys (full text recovered); high
+Bill            mirror of Invoice for vendors; serials incl. DEFECTIVE outcome; prefill from purchase challans  evidence: bill.* ; high
+PurchaseOrder   vendor, lines, status(DRAFT|SENT|RECEIVED|CLOSED)  evidence: po.*; high
+PurchaseChallan vendor, lines, status(RECEIVED|BILLED), billId?  evidence: pch.* + bill-prefill API; high
+Payment / OtherPayment / OtherReceipt   cbv voucher kinds with account lines + party allocation  evidence: pay./ovp./ovr.* ; medium
+DebitNote       mirror of CreditNote  evidence: ret.*; medium
+BankAccount     id, name, bank, branch, accountNo, type, glAccountId, openingBalance  evidence: bank.*; high
+Cheque          direction(RECEIVED|ISSUED), status(PENDING|DEPOSITED|CLEARED|BOUNCED|VOID), kind(ledger|ACCRUAL|MEMO|LEGACY),
+                chequeBookId, no, bank, date, partyId, amount, invoiceId?/billId?  evidence: chq.* (78 keys); high
+ChequeBook      bankAccountId, seriesFrom/To, nextNo  evidence: /cheque-books APIs; medium
+Transfer        fromAccountId, toAccountId, amount, date  evidence: POST /transfers; high
+PettyCash       float account + expenses  evidence: pc.* + /petty-cash*; medium
+StatementLine   bankAccountId, date, narration, amount, matchedGlId?  evidence: rec.* + /statement-lines; medium
+Journal         no, dateBs, narration, lines[{accountId|party{type,id}, debit, credit, description, matches[]}], status(POSTED|VOID), approvalState?
+                evidence: jv.* + JV_* errors; high
+CashBankVoucher no, side(RECEIVED|PAID), party, lines[{account, amount, allocationMode, allocations[]}], cheque?  evidence: cbv.* (49 keys); high
+Account (CoA)   id, code (banded scheme suggest-code), name, type(ASSET|LIABILITY|EQUITY|INCOME|EXPENSE), parentId, archived, openingBalance
+                evidence: coa.* + suggest-code API + ACCOUNT_CODE_BAND_FULL; high
+FiscalYear      label(2082/83 BS), startBs, endBs, lockedTill?  evidence: fy.* + lock messages; high
+Dimension       kind(AGENT|AREA|COST_CENTRE), id, name  evidence: /dimensions?kind=…; high
+Employee        id, name, designation, department, monthlySalary, phone, joinedBs, status, archived  evidence: staff pages; high
+PayrollRun      periodBs, lines[{employeeId, gross, deductions, net}], status  evidence: /payroll-runs; medium
+Advance         employeeId, amount, date, note, recoveredInRunId?  evidence: /advances; high
+TaxPayment      kind(VAT|TDS…), periodBs, amount, date, refNo  evidence: /tax-payments; high
+Filing          kind, periodBs, dueDateAd, status(FILE|OVERDUE|PENDING), filedAt?  evidence: filing-calendar shape; high
+Attachment      ownerType/ownerId, kind(photo|pdf), size, quota per business  evidence: att.* + /attachments/quota; high
+Approval        docType(+AMEND variants), payload snapshot, makerId, approverId, state, comment  evidence: apr.* (63 keys); medium
+Activity        entityType/entityId, text, actor, atBs  evidence: /activity/entity/{id}, 100+ activity strings; high
+TillSession     outletId, openedAt, float, cashSales, counted, overShort(posted→5950), status(OPEN|CLOSED), receipts[]  evidence: till.* keys (full text); high
+RestaurantOrder outletId, tableId, lines[dish, qty, station, state], charges, status, billInvoiceId?  evidence: pos.* (576 keys); medium
+DeliveryPhoto   challan/order ref, image, technicianId, partnerId, status  evidence: /delivery-photos*; medium
+ReportView      reportKey, name, filters(json), userId  evidence: /report-views CRUD; high
+Share           token, docType/docId, expiresAt?  evidence: POST /shares; medium
+Subscription / SupportSession   plan, seats; remote-support session  evidence: nav keys only; guess
+```
+
+Relationships: Business 1-n everything (all tenancy is per-business; `bk.access` business switch).
+Customer 1-n Invoice/Quotation/Challan/Receipt/Deposit; Invoice n-n Deposit (applications);
+Item 1-n InvoiceLine/BillLine (snapshot desc+rate); Bill 1-n PurchaseChallan (billed from);
+Cheque n-1 BankAccount + optional Invoice/Bill; Account 1-n JournalLine/CbvLine (tree);
+Employee 1-n Advance/PayrollLine; FiscalYear 1-n periods (locks); Party (customer|vendor) n-n via link.
+
+## Feature matrix
+
+See `features.csv` (same folder). Counts: must 55, should 39, could 4, skip 4 (102 rows).
+
+## Out of scope (cannot or should not be cloned)
+
+- The **live business data / network** of existing users (their books are not a feature).
+- **Remote support sessions** run by Technica staff on a customer's books — a service, not a screen.
+- **Payment-gateway settlement** (eSewa/Khalti/QR acquiring) — we can record the mode, not move the money.
+- **IRD e-filing submission itself** — the original exports registers for filing; submitting to the state portal is their integration.
+- Branding/copy: name "BahiKhata", logo, help-article texts and the exact i18n strings are theirs; a rebuild uses its own words (replica-brand step).
+
+## Size
+
+Screens: 193 route patterns in the registry (~85 grouped screens). Flows: 14. Entities: ~35.
+Hard parts: BS calendar everywhere (FY, period labels, locks), double-entry engine with
+party matching + approval amendments, serialised stock + pack-unit conversion, POS/restaurant
+(KOT, tables, till reconciliation), IRD registers (VAT/TDS/Anusuchi-13), SSE live widgets,
+per-business menus/roles. **Size: XL** — rescope by tab; core loop (Sales→Receipt→VAT) is the
+first shippable slice. Next step when you say go: `/replica-architect`.
+
+## Unknowns / limits of this study
+
+- Signed-in runtime behaviour (exact validation messages, payload shapes) — credentials return 401.
+- POS page chunk 404 during study (deployment rotated); POS mapped from dictionary + till/technician pages.
+- `/subscription`, `/support-sessions`, `/search` pages returned no chunk unauthenticated.
+- Shared list/editor chunks mean a few endpoints on list pages are inferred from summary endpoints.
+- REA CLI evidence covers the dashboard/layout/nav subset in depth (`ev_5f72bdb5…`) and the
+  prior full-tree investigation covers 194 routes (`ev_a1ab…`); per-page APIs/labels here come
+  from the harvested current chunks. Runtime execution was never observed (static analysis only).
+
+## Appendix — full route inventory (from the app's own nav registry, 193 patterns)
+
+| ID | screen | route | section | kind | key APIs |
+| --- | --- | --- | --- | --- | --- |
+| S001 | Approvals | `/approvals` | dashboard | list/page | DELETE /attachments/; GET /accounts; GET /approvals; GET /attachments/quota |
+| S002 | Help | `/help` | dashboard | list/page | - |
+| S003 | Sales invoices | `/sales` | sales | list/page | GET /invoices/summary |
+| S004 | Delivery challans | `/sales/challans` | sales | list/page | GET /sales-challans |
+| S005 | Delivery challans | `/sales/challans/[id]` | sales | form/detail | DELETE /admin-delete/; DELETE /sales-challans/; GET /activity/entity/; GET /admin-delete/types |
+| S006 | Edit | `/sales/challans/[id]/edit` | sales | form/detail | - |
+| S007 | New challan | `/sales/challans/new` | sales | form/detail | GET /customers; GET /customers/; GET /items; GET /reports/in-stock-serials?itemId= |
+| S008 | Customers | `/sales/customers` | sales | list/page | GET /customers |
+| S009 | Customers | `/sales/customers/[id]` | sales | form/detail | DELETE /attachments/; DELETE /customers/; GET /attachments/quota; GET /attachments?ownerType= |
+| S010 | Adjust | `/sales/customers/[id]/adjust` | sales | form/detail | - |
+| S011 | Edit | `/sales/customers/[id]/edit` | sales | form/detail | - |
+| S012 | New customer | `/sales/customers/new` | sales | form/detail | DELETE /attachments/; GET /attachments/quota; GET /attachments?ownerType=; GET /customers |
+| S013 | Delivery photos | `/sales/delivery-photos` | sales | list/page | DELETE /attachments/; GET /delivery-photos |
+| S014 | Advance receipts | `/sales/deposits` | sales | list/page | GET /deposits |
+| S015 | Advance receipts | `/sales/deposits/[id]` | sales | form/detail | - |
+| S016 | New deposit | `/sales/deposits/new` | sales | form/detail | - |
+| S017 | Sales invoices | `/sales/invoices` | sales | list/page | - |
+| S018 | Sales invoices | `/sales/invoices/[id]` | sales | form/detail | DELETE /admin-delete/; GET /activity/entity/; GET /admin-delete/types; GET /deposits?customerId= |
+| S019 | Edit | `/sales/invoices/[id]/edit` | sales | form/detail | - |
+| S020 | New sales invoice | `/sales/invoices/new` | sales | form/detail | DELETE /invoices/; GET /bank-accounts; GET /customers; GET /customers/ |
+| S021 | Quotations | `/sales/quotations` | sales | list/page | GET /quotations |
+| S022 | Quotations | `/sales/quotations/[id]` | sales | form/detail | DELETE /quotations/; GET /quotations/; POST /quotations/; POST /shares |
+| S023 | Edit | `/sales/quotations/[id]/edit` | sales | form/detail | - |
+| S024 | New quotation | `/sales/quotations/new` | sales | form/detail | GET /customers; GET /customers/; GET /items; PATCH /quotations/ |
+| S025 | Receipts | `/sales/receipts` | sales | list/page | - |
+| S026 | Receipts | `/sales/receipts/[id]` | sales | form/detail | DELETE /admin-delete/; DELETE /attachments/; GET /activity/entity/; GET /admin-delete/types |
+| S027 | Edit | `/sales/receipts/[id]/edit` | sales | form/detail | - |
+| S028 | New receipt | `/sales/receipts/new` | sales | form/detail | DELETE /attachments/; GET /; GET /accounts; GET /accounts/suggest-code? |
+| S029 | Recurring | `/sales/recurring` | sales | list/page | DELETE /recurring/; GET /recurring; POST /recurring/ |
+| S030 | Edit | `/sales/recurring/[id]/edit` | sales | form/detail | - |
+| S031 | New recurring invoice | `/sales/recurring/new` | sales | form/detail | GET /customers; GET /customers/; GET /items; PATCH /recurring/ |
+| S032 | Sales returns | `/sales/returns` | sales | list/page | GET /credit-notes/summary |
+| S033 | New sales return | `/sales/returns?new=1` | sales | list/page | GET /credit-notes/summary |
+| S034 | Purchase bills | `/expenses` | purchases | list/page | GET /bills/summary |
+| S035 | Purchase bills | `/expenses/bills` | purchases | list/page | - |
+| S036 | Purchase bills | `/expenses/bills/[id]` | purchases | form/detail | DELETE /admin-delete/; GET /accounts; GET /activity/entity/; GET /admin-delete/types |
+| S037 | Edit | `/expenses/bills/[id]/edit` | purchases | form/detail | - |
+| S038 | New purchase invoice | `/expenses/bills/new` | purchases | form/detail | DELETE /bills/; GET /accounts; GET /accounts/suggest-code?; GET /bank-accounts |
+| S039 | Purchase challans | `/expenses/challans` | purchases | list/page | - |
+| S040 | Purchase challans | `/expenses/challans/[id]` | purchases | form/detail | - |
+| S041 | Edit | `/expenses/challans/[id]/edit` | purchases | form/detail | - |
+| S042 | New purchase challan | `/expenses/challans/new` | purchases | form/detail | - |
+| S043 | Expenses | `/expenses/other` | purchases | list/page | - |
+| S044 | Expenses | `/expenses/other/[id]` | purchases | form/detail | - |
+| S045 | Edit | `/expenses/other/[id]/edit` | purchases | form/detail | - |
+| S046 | Expense | `/expenses/other/new` | purchases | form/detail | - |
+| S047 | Payments | `/expenses/payments` | purchases | list/page | - |
+| S048 | Payments | `/expenses/payments/[id]` | purchases | form/detail | - |
+| S049 | Edit | `/expenses/payments/[id]/edit` | purchases | form/detail | - |
+| S050 | New payment | `/expenses/payments/new` | purchases | form/detail | - |
+| S051 | Purchase orders | `/expenses/purchase-orders` | purchases | list/page | GET /purchase-orders |
+| S052 | Purchase orders | `/expenses/purchase-orders/[id]` | purchases | form/detail | - |
+| S053 | Edit | `/expenses/purchase-orders/[id]/edit` | purchases | form/detail | - |
+| S054 | New purchase order | `/expenses/purchase-orders/new` | purchases | form/detail | - |
+| S055 | Purchase returns | `/expenses/returns` | purchases | list/page | GET /debit-notes/summary |
+| S056 | New purchase return | `/expenses/returns?new=1` | purchases | list/page | GET /debit-notes/summary |
+| S057 | Vendors | `/expenses/vendors` | purchases | list/page | GET /vendors |
+| S058 | Vendors | `/expenses/vendors/[id]` | purchases | form/detail | - |
+| S059 | Adjust | `/expenses/vendors/[id]/adjust` | purchases | form/detail | - |
+| S060 | Edit | `/expenses/vendors/[id]/edit` | purchases | form/detail | - |
+| S061 | New vendor | `/expenses/vendors/new` | purchases | form/detail | DELETE /attachments/; GET /attachments/quota; GET /attachments?ownerType=; GET /customers |
+| S062 | Accounting | `/accountant` | accounting | list/page | - |
+| S063 | Cash/Bank Voucher | `/accountant/cash-bank` | accounting | list/page | - |
+| S064 | Cash/Bank Voucher | `/accountant/cash-bank/[id]` | accounting | form/detail | - |
+| S065 | Edit | `/accountant/cash-bank/[id]/edit` | accounting | form/detail | - |
+| S066 | New cash/bank voucher | `/accountant/cash-bank/new` | accounting | form/detail | GET /accounts; GET /accounts/suggest-code?; GET /approvals/; GET /bank-accounts/balances |
+| S067 | Journals | `/accountant/journals` | accounting | list/page | GET /accounts; GET /journals? |
+| S068 | Journals | `/accountant/journals/[id]` | accounting | form/detail | - |
+| S069 | Edit | `/accountant/journals/[id]/edit` | accounting | form/detail | - |
+| S070 | Journal entry | `/accountant/journals/new` | accounting | form/detail | GET /accounts; GET /accounts/balances; GET /accounts/suggest-code?; GET /approvals/ |
+| S071 | Bank & cash accounts | `/banking` | accounting | list/page | GET /bank-accounts/balances; POST /transfers |
+| S072 | Bank & cash accounts | `/banking/accounts` | accounting | list/page | - |
+| S073 | Edit bank account | `/banking/accounts/[id]` | accounting | form/detail | - |
+| S074 | Add bank account | `/banking/accounts/new` | accounting | form/detail | POST /bank-accounts |
+| S075 | Cheques | `/banking/cheques` | accounting | list/page | DELETE /admin-delete/; DELETE /cheque-books/; DELETE /cheques/; GET /admin-delete/types |
+| S076 | Petty cash | `/banking/petty-cash` | accounting | list/page | GET /accounts; GET /accounts/suggest-code?; GET /bank-accounts/balances; GET /petty-cash |
+| S077 | Bank reconciliation | `/banking/reconcile` | accounting | list/page | GET /accounts; GET /accounts/suggest-code?; GET /bank-accounts; GET /bank-accounts/ |
+| S078 | Passbook | `/banking/statement` | accounting | list/page | GET /bank-accounts/balances; GET /fiscal-years; GET /reports/gl?accountId= |
+| S079 | Other payments | `/expenses/other-payments` | accounting | list/page | - |
+| S080 | Other payments | `/expenses/other-payments/[id]` | accounting | form/detail | - |
+| S081 | Edit | `/expenses/other-payments/[id]/edit` | accounting | form/detail | - |
+| S082 | Other payment | `/expenses/other-payments/new` | accounting | form/detail | - |
+| S083 | Other receipts | `/sales/other-receipts` | accounting | list/page | - |
+| S084 | Other receipts | `/sales/other-receipts/[id]` | accounting | form/detail | - |
+| S085 | Edit | `/sales/other-receipts/[id]/edit` | accounting | form/detail | - |
+| S086 | Other receipt | `/sales/other-receipts/new` | accounting | form/detail | - |
+| S087 | Chart of accounts | `/settings/accounts` | accounting | list/page | GET /accounts; GET /accounts/balances; GET /accounts/suggest-code?; GET /accounts?includeArchived= |
+| S088 | Ledger 360 | `/settings/accounts/[id]` | accounting | form/detail | - |
+| S089 | Edit | `/settings/accounts/[id]/edit` | accounting | form/detail | - |
+| S090 | Add account | `/settings/accounts/new` | accounting | form/detail | GET /accounts; GET /accounts/suggest-code?; GET /opening-balance/status; POST /accounts |
+| S091 | Inventory | `/inventory` | inventory | list/page | - |
+| S092 | Opening stock | `/inventory/opening-stock` | inventory | list/page | GET /items; GET /reports/in-stock-serials?itemId=; POST /inventory/opening-stock |
+| S093 | Print labels | `/inventory/print-labels` | inventory | list/page | GET /items; GET /items/ |
+| S094 | Items | `/sales/products` | inventory | list/page | GET /accounts; GET /accounts/suggest-code?; GET /items; POST /accounts |
+| S095 | Items | `/sales/products/[id]` | inventory | form/detail | GET /fiscal-years; GET /inventory/items/ |
+| S096 | Edit | `/sales/products/[id]/edit` | inventory | form/detail | - |
+| S097 | New product or service | `/sales/products/new` | inventory | form/detail | DELETE /attachments/; GET /accounts; GET /accounts/suggest-code?; GET /attachments/quota |
+| S098 | Item categories | `/settings/item-categories` | inventory | list/page | GET /item-categories; PATCH /item-categories/; POST /item-categories; POST /item-categories/ |
+| S099 | Outlet prices | `/settings/outlet-prices` | inventory | list/page | GET /items; GET /outlet-prices; PUT /outlet-prices |
+| S100 | Units | `/settings/units` | inventory | list/page | DELETE /units/; GET /units; POST /units |
+| S101 | Point of sale | `/pos` | counter | list/page | - |
+| S102 | Till sessions | `/sales/till-sessions` | counter | list/page | GET /pos/till-sessions |
+| S103 | Till sessions | `/sales/till-sessions/[id]` | counter | form/detail | - |
+| S104 | Staff | `/staff` | payroll | list/page | - |
+| S105 | Salary advances | `/staff/advances` | payroll | list/page | GET /accounts; GET /accounts/suggest-code?; GET /advances; GET /employees |
+| S106 | Employees | `/staff/employees` | payroll | list/page | GET /advances; GET /employees?includeArchived=; PATCH /employees/; POST /employees |
+| S107 | Employees | `/staff/employees/[id]` | payroll | form/detail | - |
+| S108 | Staff opening balances | `/staff/opening-balances` | payroll | list/page | GET /accounts; GET /accounts/suggest-code?; GET /payroll-openings; POST /accounts |
+| S109 | Payroll runs | `/staff/payroll` | payroll | list/page | GET /payroll-runs; GET /payroll/settings; PATCH /payroll/settings; POST /payroll-runs |
+| S110 | Payroll runs | `/staff/payroll/[id]` | payroll | form/detail | - |
+| S111 | Filing calendar | `/taxes` | taxes | list/page | DELETE /filings/; GET /reports/filing-calendar?months=6; POST /filings |
+| S112 | Anusuchi 13 | `/taxes/anusuchi-13` | taxes | list/page | GET /fiscal-years; GET /reports/anusuchi13?from= |
+| S113 | VAT sales register | `/taxes/bikri-khata` | taxes | list/page | GET /fiscal-years; GET /reports/vat-return?from= |
+| S114 | eTDS return | `/taxes/etds` | taxes | list/page | GET /fiscal-years; GET /reports/etds?period= |
+| S115 | IRD filing pack | `/taxes/ird-pack` | taxes | list/page | GET /fiscal-years; GET /reports/ird-pack?period= |
+| S116 | VAT purchase register | `/taxes/kharid-khata` | taxes | list/page | GET /fiscal-years; GET /reports/vat-return?from= |
+| S117 | VAT return | `/taxes/vat` | taxes | list/page | GET /accounts; GET /accounts/suggest-code?; GET /fiscal-years; GET /reports/vat-monthly?fy= |
+| S118 | VAT return form | `/taxes/vat-return-form` | taxes | list/page | GET /fiscal-years |
+| S119 | Reports | `/reports` | reports | list/page | - |
+| S120 | Collections by agent / area | `/reports/agent-collections` | reports | list/page | - |
+| S121 | AP aging | `/reports/ap-aging` | reports | list/page | DELETE /report-views/; GET /fiscal-years; GET /report-views?reportKey=; GET /reports/ap-aging?asOf= |
+| S122 | AR aging | `/reports/ar-aging` | reports | list/page | DELETE /report-views/; GET /customers; GET /fiscal-years; GET /report-views?reportKey= |
+| S123 | Balance confirmations | `/reports/balance-confirmation` | reports | list/page | - |
+| S124 | Balance sheet | `/reports/balance-sheet` | reports | list/page | GET /fiscal-years; GET /reports/balance-sheet?asOf= |
+| S125 | Reports | `/reports/browse` | reports | list/page | - |
+| S126 | Reports | `/reports/browse/[shelf]` | reports | list/page | - |
+| S127 | Financial statements | `/reports/browse/financial` | reports | list/page | - |
+| S128 | Ledgers & books | `/reports/browse/ledgers` | reports | list/page | - |
+| S129 | Parties | `/reports/browse/parties` | reports | list/page | - |
+| S130 | Serial numbers | `/reports/browse/serials` | reports | list/page | - |
+| S131 | Stock | `/reports/browse/stock` | reports | list/page | - |
+| S132 | Sales & purchase | `/reports/browse/trade` | reports | list/page | - |
+| S133 | Business summary | `/reports/business-summary` | reports | list/page | - |
+| S134 | Cash flow | `/reports/cash-flow` | reports | list/page | DELETE /report-views/; GET /fiscal-years; GET /report-views?reportKey=; GET /reports/cash-flow? |
+| S135 | Cheque register | `/reports/cheque-register` | reports | list/page | DELETE /report-views/; GET /fiscal-years; GET /report-views?reportKey=; GET /reports/cheque-register? |
+| S136 | Collections by method | `/reports/collections-by-method` | reports | list/page | - |
+| S137 | Daily summary | `/reports/daily-summary` | reports | list/page | - |
+| S138 | Day book | `/reports/day-book` | reports | list/page | DELETE /report-views/; GET /fiscal-years; GET /report-views?reportKey=; GET /reports/day-book? |
+| S139 | Defective / RMA units | `/reports/defective-serials` | reports | list/page | - |
+| S140 | Discounts given | `/reports/discounts-given` | reports | list/page | - |
+| S141 | Entered by | `/reports/entered-by` | reports | list/page | - |
+| S142 | Expense by category | `/reports/expense-categories` | reports | list/page | - |
+| S143 | General ledger | `/reports/gl` | reports | list/page | DELETE /report-views/; GET /accounts; GET /accounts/suggest-code?; GET /fiscal-years |
+| S144 | In-stock serials | `/reports/in-stock-serials` | reports | list/page | - |
+| S145 | Purchased vs sold | `/reports/item-flow` | reports | list/page | - |
+| S146 | Ledger monthly summary | `/reports/ledger-monthly` | reports | list/page | - |
+| S147 | Bank & cash accounts | `/reports/money-accounts` | reports | list/page | - |
+| S148 | Outstanding | `/reports/outstanding` | reports | list/page | - |
+| S149 | Party transactions | `/reports/party-transactions` | reports | list/page | - |
+| S150 | Payment method | `/reports/payment-methods` | reports | list/page | - |
+| S151 | Payment reminders | `/reports/payment-reminders` | reports | list/page | - |
+| S152 | Profit & loss | `/reports/pnl` | reports | list/page | GET /dimensions?kind=COST_CENTRE; GET /fiscal-years; GET /reports/pnl?; GET /reports/pnl?period= |
+| S153 | Monthly profit & loss | `/reports/pnl-monthly` | reports | list/page | - |
+| S154 | Product register | `/reports/product-register` | reports | list/page | - |
+| S155 | Item profitability | `/reports/profitability` | reports | list/page | - |
+| S156 | Purchase register | `/reports/purchase-register` | reports | list/page | DELETE /report-views/; GET /fiscal-years; GET /report-views?reportKey=; GET /reports/purchase-register? |
+| S157 | Purchase serial register | `/reports/purchase-serial-register` | reports | list/page | - |
+| S158 | Received, not billed | `/reports/received-not-billed` | reports | list/page | - |
+| S159 | Sales register | `/reports/sales-register` | reports | list/page | DELETE /report-views/; GET /fiscal-years; GET /report-views?reportKey=; GET /reports/sales-register? |
+| S160 | Serial lookup | `/reports/serial-lookup` | reports | list/page | - |
+| S161 | Serial sales | `/reports/serial-sales` | reports | list/page | - |
+| S162 | Slow-moving stock | `/reports/slow-moving` | reports | list/page | - |
+| S163 | Statement | `/reports/statement` | reports | list/page | DELETE /report-views/; GET /fiscal-years; GET /report-views?reportKey=; GET /reports/statement?party= |
+| S164 | Party statements | `/reports/statements` | reports | list/page | - |
+| S165 | Stock movement | `/reports/stock-movement` | reports | list/page | - |
+| S166 | Stock valuation | `/reports/stock-valuation` | reports | list/page | DELETE /report-views/; GET /fiscal-years; GET /inventory/valuation?asOf=; GET /report-views?reportKey= |
+| S167 | Trial balance | `/reports/trial-balance` | reports | list/page | GET /fiscal-years; GET /reports/trial-balance?asOf=; GET /reports/trial-balance?fy= |
+| S168 | Warranties expiring | `/reports/warranties-expiring` | reports | list/page | - |
+| S169 | Configurations | `/settings` | settings | list/page | - |
+| S170 | Activity | `/settings/activity` | settings | list/page | GET /activity? |
+| S171 | Business profile | `/settings/business` | settings | list/page | GET /vat-registration/preview?from=; PATCH /vat-registration |
+| S172 | Deleted records | `/settings/deletions` | settings | list/page | GET /deletions |
+| S173 | Analysis dimensions | `/settings/dimensions` | settings | list/page | GET /dimensions?kind=; POST /dimensions; POST /dimensions/ |
+| S174 | Document numbering | `/settings/document-numbering` | settings | list/page | GET /numbering; PATCH /numbering/ |
+| S175 | Export your data | `/settings/export` | settings | list/page | DELETE /backup-config; GET /backup-config; POST /backup-config/run-now; POST /backup-config/test |
+| S176 | Fiscal years | `/settings/fiscal-years` | settings | list/page | GET /fiscal-years; PATCH /businesses/; POST /fiscal-years/ |
+| S177 | Import data | `/settings/import` | settings | list/page | - |
+| S178 | Menus | `/settings/menus` | settings | list/page | - |
+| S179 | Opening balances | `/settings/opening-balances` | settings | list/page | GET /accounts; GET /opening-balance/status; POST /journals/; POST /opening-balance |
+| S180 | Roles & permissions | `/settings/roles` | settings | list/page | DELETE /roles/; GET /pos/outlets; GET /roles; PATCH /roles/ |
+| S181 | Team | `/settings/team` | settings | list/page | DELETE /members/; GET /members; GET /roles; PATCH /members/ |
+| S182 | Help | `/help` | help | list/page | - |
+| S183 | Help | `/help/[slug]` | help | list/page | - |
+| S184 | Accounting | `/accountant/journals` | None | list/page | GET /accounts; GET /journals? |
+| S185 | Home | `/dashboard` | None | list/page | GET /approvals/count; GET /bank-accounts/balances; GET /cheques?status=PENDING; GET /pos/till-sessions/current |
+| S186 | Purchase | `/expenses` | None | list/page | GET /bills/summary |
+| S187 | POS | `/pos` | None | list/page | - |
+| S188 | Reports | `/reports` | None | list/page | - |
+| S189 | Sales | `/sales` | None | list/page | GET /invoices/summary |
+| S190 | Inventory | `/sales/products` | None | list/page | GET /accounts; GET /accounts/suggest-code?; GET /items; POST /accounts |
+| S191 | Configurations | `/settings` | None | list/page | - |
+| S192 | Payroll | `/staff/employees` | None | list/page | GET /advances; GET /employees?includeArchived=; PATCH /employees/; POST /employees |
+| S193 | Taxes | `/taxes` | None | list/page | DELETE /filings/; GET /reports/filing-calendar?months=6; POST /filings |

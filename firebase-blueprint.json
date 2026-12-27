@@ -114,6 +114,13 @@
           "type": "string",
           "maxLength": 10
         },
+        "packUnit": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "packSize": {
+          "type": "number"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -264,6 +271,16 @@
           "type": "string",
           "enum": ["Paid", "Unpaid", "Partial"]
         },
+        "vatMode": {
+          "type": "string",
+          "enum": ["none", "inclusive", "exclusive"]
+        },
+        "vatRate": {
+          "type": "number"
+        },
+        "vatAmount": {
+          "type": "number"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -349,6 +366,9 @@
           "maxLength": 120
         },
         "balanceDue": {
+          "type": "number"
+        },
+        "creditLimit": {
           "type": "number"
         },
         "notes": {
@@ -614,6 +634,7 @@
         "email": { "type": "string", "maxLength": 120 },
         "role": { "type": "string", "enum": ["Owner", "Manager", "Cashier", "Stock Keeper"] },
         "active": { "type": "boolean" },
+        "monthlySalary": { "type": "number" },
         "notes": { "type": "string", "maxLength": 200 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -845,6 +866,308 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "customerId", "customerName", "phone", "amountDue", "daysOverdue", "sentDateAd", "provider", "status", "providerRef", "error", "messagePreview", "createdAt"]
+    },
+    "ShiftClosing": {
+      "title": "Shift Closing / Z-Report",
+      "description": "Immutable end-of-day cash drawer closing snapshot with payment breakdown, opening float, counted cash, and variance.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shiftNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "dateBs": { "type": "string", "maxLength": 30 },
+        "cashierName": { "type": "string", "maxLength": 80 },
+        "openingFloat": { "type": "number" },
+        "cashSales": { "type": "number" },
+        "esewaSales": { "type": "number" },
+        "khaltiSales": { "type": "number" },
+        "bankSales": { "type": "number" },
+        "cardSales": { "type": "number" },
+        "creditSales": { "type": "number" },
+        "totalSales": { "type": "number" },
+        "invoiceCount": { "type": "number" },
+        "cashPaymentsIn": { "type": "number" },
+        "cashPaymentsOut": { "type": "number" },
+        "cashExpenses": { "type": "number" },
+        "cashRefunds": { "type": "number" },
+        "expectedCash": { "type": "number" },
+        "countedCash": { "type": "number" },
+        "variance": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shiftNo", "date", "dateBs", "cashierName", "openingFloat", "cashSales", "esewaSales", "khaltiSales", "bankSales", "cardSales", "creditSales", "totalSales", "invoiceCount", "cashPaymentsIn", "cashPaymentsOut", "cashExpenses", "cashRefunds", "expectedCash", "countedCash", "variance", "notes", "createdAt"]
+    },
+    "PurchaseReturn": {
+      "title": "Purchase Return / Debit Note",
+      "description": "Supplier purchase return deducting stock and adjusting supplier payable balance or cash/bank refund.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "debitNoteNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "poNo": { "type": "string", "maxLength": 40 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "totalRefund": { "type": "number" },
+        "refundMethod": { "type": "string", "enum": ["Adjust Payable", "Cash", "Digital Wallet", "Bank Transfer"] },
+        "accountName": { "type": "string", "maxLength": 80 },
+        "reason": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "debitNoteNo", "poNo", "date", "supplierId", "supplierName", "items", "subtotal", "taxAmount", "totalRefund", "refundMethod", "accountName", "reason", "createdAt", "updatedAt"]
+    },
+    "Cheque": {
+      "title": "PDC Cheque",
+      "description": "Post-dated cheque tracker supporting Received/Issued lifecycle from Pending through Deposited, Cleared, Bounced, or Void.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chequeNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "direction": { "type": "string", "enum": ["Received", "Issued"] },
+        "bankName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "issueDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "chequeDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "partyType": { "type": "string", "enum": ["customer", "supplier"] },
+        "partyId": { "type": "string", "maxLength": 128 },
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "Deposited", "Cleared", "Bounced", "Void"] },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "accountName": { "type": "string", "maxLength": 80 },
+        "refNo": { "type": "string", "maxLength": 40 },
+        "clearedDate": { "type": "string", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "chequeNo", "direction", "bankName", "issueDate", "chequeDate", "partyType", "partyId", "partyName", "amount", "status", "accountId", "accountName", "refNo", "clearedDate", "notes", "createdAt", "updatedAt"]
+    },
+    "CustomerDeposit": {
+      "title": "Customer Advance / Security Deposit",
+      "description": "Tracks customer advance and security deposits that can be applied to customer balances or refunded.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "refNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "kind": { "type": "string", "enum": ["Advance", "Security"] },
+        "amount": { "type": "number" },
+        "appliedAmount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "Card", "Bank Transfer", "Digital Wallet"] },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "accountName": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Open", "Partially Applied", "Applied", "Refunded"] },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "refNo", "date", "customerId", "customerName", "kind", "amount", "appliedAmount", "paymentMethod", "accountId", "accountName", "status", "notes", "createdAt", "updatedAt"]
+    },
+    "DeliveryChallan": {
+      "title": "Delivery Challan",
+      "description": "Tracks goods dispatched before invoicing with lifecycle Draft, Delivered, Invoiced, Cancelled.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "challanNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "deliveryAddress": { "type": "string", "maxLength": 200 },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "productId": { "type": "string" },
+              "sku": { "type": "string" },
+              "productName": { "type": "string" },
+              "qty": { "type": "number" },
+              "unit": { "type": "string" },
+              "unitPrice": { "type": "number" },
+              "unitCost": { "type": "number" },
+              "discount": { "type": "number" }
+            }
+          }
+        },
+        "discount": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Draft", "Delivered", "Invoiced", "Cancelled"] },
+        "invoicedNo": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "challanNo", "date", "customerId", "customerName", "deliveryAddress", "items", "discount", "taxAmount", "totalAmount", "status", "invoicedNo", "notes", "createdAt", "updatedAt"]
+    },
+    "RecurringInvoice": {
+      "title": "Recurring Invoice Template",
+      "description": "Monthly recurring sales invoice template using BS/AD dates. Invoices are generated explicitly on user action.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "templateName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "productId": { "type": "string" },
+              "sku": { "type": "string" },
+              "productName": { "type": "string" },
+              "qty": { "type": "number" },
+              "unitPrice": { "type": "number" },
+              "unitCost": { "type": "number" },
+              "discount": { "type": "number" }
+            }
+          }
+        },
+        "discount": { "type": "number" },
+        "taxRate": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "dayMode": { "type": "string", "enum": ["number", "last_day"] },
+        "dayOfMonth": { "type": "number" },
+        "nextRunDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "lastRunDate": { "type": "string", "maxLength": 10 },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "templateName", "customerId", "customerName", "items", "discount", "taxRate", "taxAmount", "totalAmount", "dayMode", "dayOfMonth", "nextRunDate", "lastRunDate", "active", "notes", "createdAt", "updatedAt"]
+    },
+    "StockAdjustment": {
+      "title": "Stock Adjustment Log",
+      "description": "Immutable audit record for manual stock increases or decreases (damaged, lost, expired, physical count correction, internal use, found).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "refNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sku": { "type": "string", "maxLength": 40 },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "direction": { "type": "string", "enum": ["in", "out"] },
+        "reason": { "type": "string", "enum": ["Damaged", "Lost", "Expired", "Count Correction", "Internal Use", "Found"] },
+        "qty": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 20 },
+        "prevStock": { "type": "number" },
+        "newStock": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "refNo", "date", "productId", "sku", "productName", "direction", "reason", "qty", "unit", "prevStock", "newStock", "notes", "createdAt"]
+    },
+    "JournalEntry": {
+      "title": "Double-Entry Journal Voucher",
+      "description": "Balanced manual journal entry where totalDebit equals totalCredit.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "voucherNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "narration": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "lines": { "type": "array" },
+        "totalDebit": { "type": "number" },
+        "totalCredit": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "voucherNo", "date", "narration", "lines", "totalDebit", "totalCredit", "createdAt", "updatedAt"]
+    },
+    "StaffAdvance": {
+      "title": "Staff Salary Advance",
+      "description": "Tracks salary advances paid to staff and recovery status in payroll runs.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "refNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "staffId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staffName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "Card", "Bank Transfer", "Digital Wallet"] },
+        "accountName": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Pending", "Recovered"] },
+        "recoveredInRunId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "refNo", "date", "staffId", "staffName", "amount", "paymentMethod", "accountName", "status", "recoveredInRunId", "notes", "createdAt", "updatedAt"]
+    },
+    "PayrollRun": {
+      "title": "Monthly Payroll Run",
+      "description": "Monthly staff salary payout sheet with advance and TDS deductions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "runNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "periodBs": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "items": { "type": "array" },
+        "totalGross": { "type": "number" },
+        "totalAdvances": { "type": "number" },
+        "totalTds": { "type": "number" },
+        "totalNet": { "type": "number" },
+        "status": { "type": "string", "enum": ["Draft", "Paid"] },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "Bank Transfer", "Digital Wallet"] },
+        "accountName": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "runNo", "periodBs", "date", "items", "totalGross", "totalAdvances", "totalTds", "totalNet", "status", "paymentMethod", "accountName", "notes", "createdAt", "updatedAt"]
+    },
+    "TdsEntry": {
+      "title": "TDS Deduction Entry",
+      "description": "eTDS deduction record by payee, PAN, and Nepal tax category.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "refNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "periodBs": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "payeeName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "payeePan": { "type": "string", "maxLength": 20 },
+        "category": { "type": "string", "enum": ["Rent", "Service / Consultancy", "Salary", "Contract", "Commission", "Interest / Dividend", "Other"] },
+        "baseAmount": { "type": "number" },
+        "tdsRate": { "type": "number" },
+        "tdsAmount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "refNo", "date", "periodBs", "payeeName", "payeePan", "category", "baseAmount", "tdsRate", "tdsAmount", "notes", "createdAt", "updatedAt"]
+    },
+    "TaxPayment": {
+      "title": "Tax Deposit / Filing Payment",
+      "description": "Recorded VAT, TDS, or Income Tax voucher deposits against BS filing periods.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "voucherNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "periodBs": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "kind": { "type": "string", "enum": ["VAT", "TDS", "Income Tax"] },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "Bank Transfer", "Digital Wallet"] },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "voucherNo", "date", "periodBs", "kind", "amount", "paymentMethod", "notes", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -907,6 +1230,54 @@
     "/users/{userId}/smsLogs/{logId}": {
       "schema": { "$ref": "#/entities/SmsReminderLog" },
       "description": "Immutable delivery audit log of SMS payment reminders for overdue customer khata balances."
+    },
+    "/users/{userId}/shifts/{shiftId}": {
+      "schema": { "$ref": "#/entities/ShiftClosing" },
+      "description": "Immutable end-of-day cash drawer closing and Z-report snapshots owned by the shop."
+    },
+    "/users/{userId}/purchaseReturns/{returnId}": {
+      "schema": { "$ref": "#/entities/PurchaseReturn" },
+      "description": "Supplier purchase returns and debit notes owned by the shop."
+    },
+    "/users/{userId}/cheques/{chequeId}": {
+      "schema": { "$ref": "#/entities/Cheque" },
+      "description": "Post-dated cheques received from customers or issued to suppliers."
+    },
+    "/users/{userId}/deposits/{depositId}": {
+      "schema": { "$ref": "#/entities/CustomerDeposit" },
+      "description": "Customer advance and security deposits owned by the shop."
+    },
+    "/users/{userId}/challans/{challanId}": {
+      "schema": { "$ref": "#/entities/DeliveryChallan" },
+      "description": "Delivery challans tracking dispatched goods before billing."
+    },
+    "/users/{userId}/recurring/{recurringId}": {
+      "schema": { "$ref": "#/entities/RecurringInvoice" },
+      "description": "Recurring invoice templates with BS/AD monthly schedules."
+    },
+    "/users/{userId}/stockAdjustments/{adjustmentId}": {
+      "schema": { "$ref": "#/entities/StockAdjustment" },
+      "description": "Immutable stock adjustment audit logs for damaged, lost, expired, or corrected stock."
+    },
+    "/users/{userId}/journals/{journalId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Balanced double-entry manual journal vouchers."
+    },
+    "/users/{userId}/staffAdvances/{advanceId}": {
+      "schema": { "$ref": "#/entities/StaffAdvance" },
+      "description": "Salary advances paid to staff members."
+    },
+    "/users/{userId}/payrollRuns/{runId}": {
+      "schema": { "$ref": "#/entities/PayrollRun" },
+      "description": "Monthly payroll runs with advance and TDS deductions."
+    },
+    "/users/{userId}/tdsEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/TdsEntry" },
+      "description": "eTDS deduction register entries by payee and category."
+    },
+    "/users/{userId}/taxPayments/{paymentId}": {
+      "schema": { "$ref": "#/entities/TaxPayment" },
+      "description": "VAT, TDS, and Income Tax deposit voucher logs."
     },
     "/storefronts/{slug}": {
       "schema": { "$ref": "#/entities/StorefrontConfig" },

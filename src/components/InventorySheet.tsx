@@ -1,22 +1,40 @@
 import { useMemo, useRef, useState } from 'react';
-import { Plus, Search, Download, X, QrCode, ImagePlus, Trash2, Upload, AlertTriangle, Lock, Camera } from 'lucide-react';
-import { CurrencyCode, Product, Supplier, formatMoney, getExpiryStatus } from '../types/erp';
-import { ProductInput } from '../lib/erpService';
+import { Plus, Search, Download, X, QrCode, ImagePlus, Trash2, Upload, AlertTriangle, Lock, Camera, SlidersHorizontal } from 'lucide-react';
+import {
+  CurrencyCode,
+  DateDisplayMode,
+  Product,
+  STOCK_ADJUSTMENT_REASONS,
+  StockAdjustment,
+  StockAdjustmentDirection,
+  StockAdjustmentReason,
+  Supplier,
+  formatMoney,
+  getExpiryStatus,
+  todayIso,
+} from '../types/erp';
+import { ProductInput, StockAdjustmentInput } from '../lib/erpService';
 import { exportSheetFile } from '../lib/excelIO';
+import { formatDisplayDate } from '../lib/nepaliDate';
 import { ResizedImageResult, formatBytes, resizeProductImage } from '../lib/imageResize';
 import { ActiveCellInfo, GridColumn, SpreadsheetGrid } from './SpreadsheetGrid';
 import { ProductQrModal } from './ProductQrModal';
 import { CameraQrScannerModal } from './CameraQrScannerModal';
+import { DualDatePicker } from './DualDatePicker';
 import { useLanguage } from '../context/LanguageContext';
 
 interface InventorySheetProps {
   shopName?: string;
   currency: CurrencyCode;
+  dateMode?: DateDisplayMode;
   products: Product[];
   suppliers: Supplier[];
+  stockAdjustments?: StockAdjustment[];
   onAddProduct: (input: ProductInput) => Promise<void>;
   onUpdateProduct: (id: string, patch: Partial<ProductInput>) => Promise<void>;
   onDeleteProduct: (product: Product) => Promise<void>;
+  onCreateStockAdjustment?: (input: StockAdjustmentInput) => Promise<void>;
+  onDeleteStockAdjustment?: (adjustmentId: string) => Promise<void>;
   onActiveCellChange: (info: ActiveCellInfo | null) => void;
 }
 
@@ -25,16 +43,22 @@ type StockFilter = 'all' | 'in_stock' | 'low_stock' | 'out' | 'expiring' | 'expi
 export function InventorySheet({
   shopName = 'My Retail Shop',
   currency,
+  dateMode = 'ad_bs',
   products,
   suppliers,
+  stockAdjustments = [],
   onAddProduct,
+  onCreateStockAdjustment,
+  onDeleteStockAdjustment,
   onActiveCellChange,
 }: InventorySheetProps) {
   const { t } = useLanguage();
+  const [activeTab, setActiveTab] = useState<'products' | 'adjustments'>('products');
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [stockFilter, setStockFilter] = useState<StockFilter>('all');
   const [showAdd, setShowAdd] = useState(false);
+  const [showAdjustModal, setShowAdjustModal] = useState(false);
   const [qrModalIds, setQrModalIds] = useState<string[] | null>(null);
   const [showLookupScanner, setShowLookupScanner] = useState(false);
   const [showBarcodeCapture, setShowBarcodeCapture] = useState(false);
@@ -49,6 +73,8 @@ export function InventorySheet({
     category: 'General',
     supplierName: '',
     unit: 'pcs',
+    packUnit: '',
+    packSize: 0,
     costPrice: 0,
     sellPrice: 0,
     wholesalePrice: 0,
@@ -171,6 +197,16 @@ export function InventorySheet({
         editable: false,
         align: 'center',
         getValue: (r) => r.unit,
+        format: (_v, row) => (
+          <div className="leading-tight">
+            <span>{row.unit}</span>
+            {row.packUnit && row.packSize && row.packSize > 1 && (
+              <div className="text-[10px] text-slate-400 font-mono">
+                1 {row.packUnit}={row.packSize}
+              </div>
+            )}
+          </div>
+        ),
       },
       {
         key: 'costPrice',
@@ -397,6 +433,8 @@ export function InventorySheet({
         category: 'General',
         supplierName: '',
         unit: 'pcs',
+        packUnit: '',
+        packSize: 0,
         costPrice: 0,
         sellPrice: 0,
         wholesalePrice: 0,
@@ -418,6 +456,27 @@ export function InventorySheet({
       {/* Sheet Toolbar */}
       <div className={`${qrModalIds !== null ? 'no-print ' : ''}px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3`}>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex bg-slate-200/70 p-0.5 rounded-md text-xs">
+            <button
+              type="button"
+              onClick={() => setActiveTab('products')}
+              className={`px-2.5 py-1 rounded font-semibold transition-colors ${
+                activeTab === 'products' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {t('सामान', 'Products')} ({products.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('adjustments')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-colors ${
+                activeTab === 'adjustments' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <SlidersHorizontal className="w-3 h-3" />
+              {t('स्टक मिलान', 'Adjustments')} ({stockAdjustments.length})
+            </button>
+          </div>
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
@@ -425,194 +484,223 @@ export function InventorySheet({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('SKU, सामान, आपूर्तिकर्ता खोज्नुहोस्...', 'Search SKU, name, supplier...')}
-              className="pl-8 pr-3 py-1.5 w-56 text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
+              className="pl-8 pr-3 py-1.5 w-52 text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
             />
           </div>
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md outline-none focus:border-[#107c41]"
-          >
-            <option value="all">{t('सबै श्रेणी', 'All Categories')}</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-          <div className="inline-flex items-center p-0.5 bg-slate-200/70 rounded-md text-xs overflow-x-auto max-w-full">
-            {(
-              [
-                { val: 'all', label: t('सबै', 'All'), count: 0, dot: '' },
-                { val: 'in_stock', label: t('उपलब्ध', 'In Stock'), count: 0, dot: '' },
-                { val: 'low_stock', label: t('कम', 'Low'), count: stockStats.low, dot: 'bg-amber-500' },
-                { val: 'out', label: t('सकिएको', 'Out'), count: stockStats.out, dot: 'bg-red-500' },
-                { val: 'expiring', label: t('म्याद नजिक', 'Expiring'), count: expiryStats.near, dot: '' },
-                { val: 'expired', label: t('म्याद सकिएको', 'Expired'), count: expiryStats.expired, dot: '' },
-              ] as const
-            ).map(({ val, label, count, dot }) => (
-              <button
-                key={val}
-                type="button"
-                onClick={() => setStockFilter(val)}
-                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
-                  stockFilter === val
-                    ? val === 'expired'
-                      ? 'bg-red-600 text-white shadow-sm'
-                      : val === 'expiring'
-                      ? 'bg-amber-500 text-white shadow-sm'
-                      : 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+          {activeTab === 'products' && (
+            <>
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md outline-none focus:border-[#107c41]"
               >
-                {dot && count > 0 && (
-                  <span className={`w-1.5 h-1.5 rounded-full motion-safe:animate-pulse shrink-0 ${dot}`} />
-                )}
-                <span>{label}</span>
-                {count > 0 && (
-                  <span
-                    className={`px-1 py-0 rounded-full text-[10px] font-mono font-bold tabular-nums leading-tight ${
-                      stockFilter === val && (val === 'expired' || val === 'expiring')
-                        ? 'bg-white/25 text-white'
-                        : val === 'out' || val === 'expired'
-                        ? 'bg-red-100 text-red-700'
-                        : 'bg-amber-100 text-amber-800'
+                <option value="all">{t('सबै श्रेणी', 'All Categories')}</option>
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              <div className="inline-flex items-center p-0.5 bg-slate-200/70 rounded-md text-xs overflow-x-auto max-w-full">
+                {(
+                  [
+                    { val: 'all', label: t('सबै', 'All'), count: 0, dot: '' },
+                    { val: 'in_stock', label: t('उपलब्ध', 'In Stock'), count: 0, dot: '' },
+                    { val: 'low_stock', label: t('कम', 'Low'), count: stockStats.low, dot: 'bg-amber-500' },
+                    { val: 'out', label: t('सकिएको', 'Out'), count: stockStats.out, dot: 'bg-red-500' },
+                    { val: 'expiring', label: t('म्याद नजिक', 'Expiring'), count: expiryStats.near, dot: '' },
+                    { val: 'expired', label: t('म्याद सकिएको', 'Expired'), count: expiryStats.expired, dot: '' },
+                  ] as const
+                ).map(({ val, label, count, dot }) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setStockFilter(val)}
+                    className={`px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
+                      stockFilter === val
+                        ? val === 'expired'
+                          ? 'bg-red-600 text-white shadow-sm'
+                          : val === 'expiring'
+                          ? 'bg-amber-500 text-white shadow-sm'
+                          : 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    {count}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
-            <Lock className="w-3 h-3" />
-            {t('हेर्ने मात्र', 'Read-only')}
-          </span>
+                    {dot && count > 0 && (
+                      <span className={`w-1.5 h-1.5 rounded-full motion-safe:animate-pulse shrink-0 ${dot}`} />
+                    )}
+                    <span>{label}</span>
+                    {count > 0 && (
+                      <span
+                        className={`px-1 py-0 rounded-full text-[10px] font-mono font-bold tabular-nums leading-tight ${
+                          stockFilter === val && (val === 'expired' || val === 'expiring')
+                            ? 'bg-white/25 text-white'
+                            : val === 'out' || val === 'expired'
+                            ? 'bg-red-100 text-red-700'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                <Lock className="w-3 h-3" />
+                {t('हेर्ने मात्र', 'Read-only')}
+              </span>
+            </>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => handleExport('csv')}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            CSV
-          </button>
-          <button
-            type="button"
-            onClick={() => handleExport('xlsx')}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Excel
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setScannedProductId(null);
-              setShowLookupScanner(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[#0d6835] bg-[#e8f4ed] hover:bg-[#d7ebdf] border border-[#cde6d7] rounded-md transition-colors whitespace-nowrap"
-            title={t('वेबक्यामबाट लगातार QR / बारकोड खोज', 'Continuous webcam QR / barcode lookup')}
-          >
-            <Camera className="w-3.5 h-3.5" />
-            {t('लाइभ स्क्यान', 'Live Scan')}
-          </button>
-          <button
-            type="button"
-            disabled={filtered.length === 0}
-            onClick={() => setQrModalIds(filtered.map((p) => p.id))}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:border-[#107c41] hover:text-[#107c41] disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
-          >
-            <QrCode className="w-3.5 h-3.5" />
-            {t('बारकोड / QR स्टिकर', 'Barcode & QR')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowAdd(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md transition-colors whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {t('सामान थप्नुहोस्', 'Add Product')}
-          </button>
+          {activeTab === 'products' ? (
+            <>
+              <button
+                type="button"
+                onClick={() => handleExport('csv')}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExport('xlsx')}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Excel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setScannedProductId(null);
+                  setShowLookupScanner(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[#0d6835] bg-[#e8f4ed] hover:bg-[#d7ebdf] border border-[#cde6d7] rounded-md transition-colors whitespace-nowrap"
+                title={t('वेबक्यामबाट लगातार QR / बारकोड खोज', 'Continuous webcam QR / barcode lookup')}
+              >
+                <Camera className="w-3.5 h-3.5" />
+                {t('लाइभ स्क्यान', 'Live Scan')}
+              </button>
+              <button
+                type="button"
+                disabled={filtered.length === 0}
+                onClick={() => setQrModalIds(filtered.map((p) => p.id))}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:border-[#107c41] hover:text-[#107c41] disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                {t('बारकोड / QR स्टिकर', 'Barcode & QR')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAdd(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md transition-colors whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {t('सामान थप्नुहोस्', 'Add Product')}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={products.length === 0 || !onCreateStockAdjustment}
+              onClick={() => setShowAdjustModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {t('स्टक मिलान थप्नुहोस्', 'Log Adjustment')}
+            </button>
+          )}
         </div>
       </div>
 
-      {(expiryStats.expired > 0 || expiryStats.near > 0) && qrModalIds === null && (
-        <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 text-amber-900">
-            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-            <span>
-              {expiryStats.expired > 0 && (
-                <strong className="text-red-700">
-                  {expiryStats.expired} {t('म्याद सकिएको', 'expired')}
-                </strong>
-              )}
-              {expiryStats.expired > 0 && expiryStats.near > 0 && ' · '}
-              {expiryStats.near > 0 && (
-                <strong>
-                  {expiryStats.near} {t('वटा ३० दिनभित्र सकिँदै', 'expiring within 30 days')}
-                </strong>
-              )}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            {expiryStats.expired > 0 && (
-              <button
-                type="button"
-                onClick={() => setStockFilter('expired')}
-                className="text-red-700 font-semibold hover:underline"
-              >
-                {t('म्याद सकिएको देखाउनुहोस्', 'Show Expired')}
-              </button>
-            )}
-            {expiryStats.near > 0 && (
-              <button
-                type="button"
-                onClick={() => setStockFilter('expiring')}
-                className="text-amber-800 font-semibold hover:underline"
-              >
-                {t('नजिकको म्याद देखाउनुहोस्', 'Show Near Expiry')}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      {activeTab === 'products' ? (
+        <>
+          {(expiryStats.expired > 0 || expiryStats.near > 0) && qrModalIds === null && (
+            <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-amber-900">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <span>
+                  {expiryStats.expired > 0 && (
+                    <strong className="text-red-700">
+                      {expiryStats.expired} {t('म्याद सकिएको', 'expired')}
+                    </strong>
+                  )}
+                  {expiryStats.expired > 0 && expiryStats.near > 0 && ' · '}
+                  {expiryStats.near > 0 && (
+                    <strong>
+                      {expiryStats.near} {t('वटा ३० दिनभित्र सकिँदै', 'expiring within 30 days')}
+                    </strong>
+                  )}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {expiryStats.expired > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setStockFilter('expired')}
+                    className="text-red-700 font-semibold hover:underline"
+                  >
+                    {t('म्याद सकिएको देखाउनुहोस्', 'Show Expired')}
+                  </button>
+                )}
+                {expiryStats.near > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setStockFilter('expiring')}
+                    className="text-amber-800 font-semibold hover:underline"
+                  >
+                    {t('नजिकको म्याद देखाउनुहोस्', 'Show Near Expiry')}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
-      <div className={qrModalIds !== null ? 'no-print flex-1 flex flex-col min-h-0' : 'flex-1 flex flex-col min-h-0'}>
-        <SpreadsheetGrid
-          rows={filtered}
-          columns={columns}
-          rowActions={(row) => (
-            <button
-              type="button"
-              onClick={() => setQrModalIds([row.id])}
-              title={t('बारकोड / QR लेबल प्रिन्ट गर्नुहोस्', 'Print Barcode / QR label')}
-              aria-label={`${row.name} barcode & QR`}
-              className="p-1.5 text-slate-500 hover:text-[#107c41] hover:bg-[#e6f4ec] rounded transition-colors"
-            >
-              <QrCode className="w-3.5 h-3.5" />
-            </button>
-          )}
-          onActiveCellChange={onActiveCellChange}
-          emptyTitle={t('कुनै सामान भेटिएन', 'No products found')}
-          emptyDescription={t(
-            'स्टक, लागत र नाफा हेर्न पहिलो सामान थप्नुहोस् वा Excel फाइल आयात गर्नुहोस्।',
-            'Add your first SKU or import an Excel sheet to track stock, cost, and margins.'
-          )}
-          emptyAction={
-            <button
-              type="button"
-              onClick={() => setShowAdd(true)}
-              className="px-4 py-2 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
-            >
-              {t('पहिलो सामान थप्नुहोस्', 'Add first product')}
-            </button>
-          }
+          <div className={qrModalIds !== null ? 'no-print flex-1 flex flex-col min-h-0' : 'flex-1 flex flex-col min-h-0'}>
+            <SpreadsheetGrid
+              rows={filtered}
+              columns={columns}
+              rowActions={(row) => (
+                <button
+                  type="button"
+                  onClick={() => setQrModalIds([row.id])}
+                  title={t('बारकोड / QR लेबल प्रिन्ट गर्नुहोस्', 'Print Barcode / QR label')}
+                  aria-label={`${row.name} barcode & QR`}
+                  className="p-1.5 text-slate-500 hover:text-[#107c41] hover:bg-[#e6f4ec] rounded transition-colors"
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                </button>
+              )}
+              onActiveCellChange={onActiveCellChange}
+              emptyTitle={t('कुनै सामान भेटिएन', 'No products found')}
+              emptyDescription={t(
+                'स्टक, लागत र नाफा हेर्न पहिलो सामान थप्नुहोस् वा Excel फाइल आयात गर्नुहोस्।',
+                'Add your first SKU or import an Excel sheet to track stock, cost, and margins.'
+              )}
+              emptyAction={
+                <button
+                  type="button"
+                  onClick={() => setShowAdd(true)}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
+                >
+                  {t('पहिलो सामान थप्नुहोस्', 'Add first product')}
+                </button>
+              }
+            />
+          </div>
+        </>
+      ) : (
+        <StockAdjustmentsTab
+          dateMode={dateMode}
+          search={search}
+          adjustments={stockAdjustments}
+          onDelete={onDeleteStockAdjustment}
         />
-      </div>
+      )}
 
       {showAdd && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
@@ -733,7 +821,7 @@ export function InventorySheet({
                 </datalist>
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Unit</label>
+                <label className="block font-medium text-slate-700 mb-1">Unit (Base)</label>
                 <input
                   type="text"
                   required
@@ -741,6 +829,31 @@ export function InventorySheet({
                   value={form.unit}
                   onChange={(e) => setForm({ ...form, unit: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Pack Unit (optional, e.g. Carton)</label>
+                <input
+                  type="text"
+                  maxLength={20}
+                  placeholder="Carton / Box / Dozen"
+                  value={form.packUnit ?? ''}
+                  onChange={(e) => setForm({ ...form, packUnit: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">
+                  Units per {form.packUnit?.trim() || 'Pack'}
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  placeholder="e.g. 24"
+                  value={form.packSize || ''}
+                  onChange={(e) => setForm({ ...form, packSize: Number(e.target.value) || 0 })}
+                  className="w-full px-3 py-2 font-mono tabular-nums border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
                 />
               </div>
               <div>
@@ -1017,6 +1130,318 @@ export function InventorySheet({
           onClose={() => setShowBarcodeCapture(false)}
         />
       )}
+
+      {showAdjustModal && onCreateStockAdjustment && (
+        <StockAdjustmentModal
+          products={products}
+          nextRefNo={`ADJ-${1001 + stockAdjustments.length}`}
+          onClose={() => setShowAdjustModal(false)}
+          onSubmit={async (input) => {
+            await onCreateStockAdjustment(input);
+            setShowAdjustModal(false);
+            setActiveTab('adjustments');
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+interface StockAdjustmentsTabProps {
+  dateMode: DateDisplayMode;
+  search: string;
+  adjustments: StockAdjustment[];
+  onDelete?: (adjustmentId: string) => Promise<void>;
+}
+
+function StockAdjustmentsTab({ dateMode, search, adjustments, onDelete }: StockAdjustmentsTabProps) {
+  const { t } = useLanguage();
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return adjustments;
+    return adjustments.filter(
+      (a) =>
+        a.refNo.toLowerCase().includes(q) ||
+        a.productName.toLowerCase().includes(q) ||
+        a.sku.toLowerCase().includes(q) ||
+        a.reason.toLowerCase().includes(q) ||
+        a.notes.toLowerCase().includes(q)
+    );
+  }, [adjustments, search]);
+
+  const totalOutQty = filtered.filter((a) => a.direction === 'out').reduce((s, a) => s + a.qty, 0);
+  const totalInQty = filtered.filter((a) => a.direction === 'in').reduce((s, a) => s + a.qty, 0);
+
+  return (
+    <div className="flex-1 flex flex-col min-h-0">
+      <div className="grid grid-cols-3 border-b border-slate-200 divide-x divide-slate-200 bg-white text-xs">
+        <div className="px-4 py-2.5">
+          <div className="text-slate-500">{t('जम्मा मिलान', 'Total Logs')}</div>
+          <div className="font-mono font-bold text-base text-slate-900">{filtered.length}</div>
+        </div>
+        <div className="px-4 py-2.5">
+          <div className="text-emerald-700">{t('स्टक थप (In)', 'Adjusted In')}</div>
+          <div className="font-mono font-bold text-base text-emerald-800">+{totalInQty}</div>
+        </div>
+        <div className="px-4 py-2.5">
+          <div className="text-rose-700">{t('स्टक घटाइयो (Out)', 'Adjusted Out')}</div>
+          <div className="font-mono font-bold text-base text-rose-800">−{totalOutQty}</div>
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-auto">
+        <table className="w-full text-xs border-collapse min-w-[780px]">
+          <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 z-10">
+            <tr>
+              <th className="px-3 py-2.5 text-left font-semibold">Ref #</th>
+              <th className="px-3 py-2.5 text-left font-semibold">{t('मिति', 'Date')}</th>
+              <th className="px-3 py-2.5 text-left font-semibold">{t('सामान', 'Product')}</th>
+              <th className="px-3 py-2.5 text-center font-semibold">{t('कारण', 'Reason')}</th>
+              <th className="px-3 py-2.5 text-right font-semibold">{t('परिवर्तन', 'Qty Change')}</th>
+              <th className="px-3 py-2.5 text-right font-semibold">{t('पहिले → पछि', 'Stock Before → After')}</th>
+              <th className="px-3 py-2.5 text-left font-semibold">{t('कैफियत', 'Notes')}</th>
+              {onDelete && <th className="px-3 py-2.5 text-center font-semibold">Action</th>}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {filtered.length === 0 ? (
+              <tr>
+                <td colSpan={onDelete ? 8 : 7} className="px-4 py-12 text-center text-slate-400">
+                  {t(
+                    'कुनै स्टक मिलान रेकर्ड छैन। क्षति, म्याद सकिएको वा गन्ती फरक परेमा यहाँ दर्ता गर्नुहोस्।',
+                    'No stock adjustments logged yet. Record damaged, lost, expired, or count corrections here.'
+                  )}
+                </td>
+              </tr>
+            ) : (
+              filtered.map((adj) => (
+                <tr key={adj.id} className="hover:bg-slate-50">
+                  <td className="px-3 py-2 font-mono font-semibold text-slate-800">{adj.refNo}</td>
+                  <td className="px-3 py-2 font-mono text-slate-600 whitespace-nowrap">
+                    {formatDisplayDate(adj.date, dateMode)}
+                  </td>
+                  <td className="px-3 py-2">
+                    <div className="font-medium text-slate-900">{adj.productName}</div>
+                    <div className="font-mono text-[10px] text-slate-400">{adj.sku}</div>
+                  </td>
+                  <td className="px-3 py-2 text-center">
+                    <span
+                      className={`inline-block px-2 py-0.5 rounded border text-[11px] font-medium ${
+                        adj.direction === 'in'
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : 'bg-rose-50 text-rose-700 border-rose-200'
+                      }`}
+                    >
+                      {adj.reason}
+                    </span>
+                  </td>
+                  <td
+                    className={`px-3 py-2 text-right font-mono font-bold tabular-nums ${
+                      adj.direction === 'in' ? 'text-emerald-700' : 'text-rose-700'
+                    }`}
+                  >
+                    {adj.direction === 'in' ? '+' : '−'}
+                    {adj.qty} {adj.unit}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-600">
+                    {adj.prevStock} → <span className="font-semibold text-slate-900">{adj.newStock}</span>
+                  </td>
+                  <td className="px-3 py-2 text-slate-500 max-w-[200px] truncate">{adj.notes || '—'}</td>
+                  {onDelete && (
+                    <td className="px-3 py-2 text-center">
+                      <button
+                        type="button"
+                        onClick={() => onDelete(adj.id)}
+                        title="Delete log record (does not revert stock)"
+                        className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+interface StockAdjustmentModalProps {
+  products: Product[];
+  nextRefNo: string;
+  onClose: () => void;
+  onSubmit: (input: StockAdjustmentInput) => Promise<void>;
+}
+
+function StockAdjustmentModal({ products, nextRefNo, onClose, onSubmit }: StockAdjustmentModalProps) {
+  const { t } = useLanguage();
+  const [productId, setProductId] = useState(products[0]?.id ?? '');
+  const [date, setDate] = useState(todayIso());
+  const [direction, setDirection] = useState<StockAdjustmentDirection>('out');
+  const [reason, setReason] = useState<StockAdjustmentReason>('Damaged');
+  const [qtyInput, setQtyInput] = useState('1');
+  const [usePackUnit, setUsePackUnit] = useState(false);
+  const [notes, setNotes] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const selected = products.find((p) => p.id === productId);
+  const hasPack = Boolean(selected?.packUnit && selected?.packSize && selected.packSize > 1);
+  const multiplier = hasPack && usePackUnit ? selected!.packSize! : 1;
+  const baseQty = Math.max(0, (Number(qtyInput) || 0) * multiplier);
+  const prevStock = selected?.stockQty ?? 0;
+  const nextStock =
+    direction === 'in'
+      ? Math.round((prevStock + baseQty) * 100) / 100
+      : Math.max(0, Math.round((prevStock - baseQty) * 100) / 100);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || baseQty <= 0) return;
+    setSaving(true);
+    try {
+      await onSubmit({
+        refNo: nextRefNo,
+        date,
+        product: selected,
+        direction,
+        reason,
+        qty: baseQty,
+        notes: usePackUnit && hasPack ? `${qtyInput} ${selected.packUnit} (${baseQty} ${selected.unit}) ${notes}`.trim() : notes,
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+      <form
+        onSubmit={handleSave}
+        className="w-full max-w-md bg-white rounded-lg border border-slate-200 shadow-xl overflow-hidden"
+      >
+        <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+          <h3 className="text-sm font-bold text-slate-900">
+            {t('स्टक मिलान दर्ता', 'Log Stock Adjustment')} ({nextRefNo})
+          </h3>
+          <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="p-5 space-y-3 text-xs">
+          <div>
+            <label className="block font-medium text-slate-700 mb-1">{t('सामान', 'Product')}</label>
+            <select
+              value={productId}
+              onChange={(e) => {
+                setProductId(e.target.value);
+                setUsePackUnit(false);
+              }}
+              className="w-full px-3 py-2 border border-slate-200 rounded-md bg-white"
+            >
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.sku} — {p.name} ({p.stockQty} {p.unit})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-medium text-slate-700 mb-1">{t('मिति (BS / AD)', 'Date (BS / AD)')}</label>
+              <DualDatePicker value={date} onChange={setDate} compact />
+            </div>
+            <div>
+              <label className="block font-medium text-slate-700 mb-1">{t('दिशा', 'Direction')}</label>
+              <select
+                value={direction}
+                onChange={(e) => setDirection(e.target.value as StockAdjustmentDirection)}
+                className="w-full px-3 py-2 border border-slate-200 rounded-md bg-white"
+              >
+                <option value="out">{t('घटाउनुहोस् (Stock Out)', 'Remove Stock (−)')}</option>
+                <option value="in">{t('थप्नुहोस् (Stock In)', 'Add Stock (+)')}</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="block font-medium text-slate-700 mb-1">{t('कारण', 'Reason')}</label>
+            <select
+              value={reason}
+              onChange={(e) => setReason(e.target.value as StockAdjustmentReason)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-md bg-white"
+            >
+              {STOCK_ADJUSTMENT_REASONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="font-medium text-slate-700">
+                {t('परिमाण', 'Quantity')} ({hasPack && usePackUnit ? selected!.packUnit : selected?.unit || 'pcs'})
+              </label>
+              {hasPack && (
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-[#0d6835] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={usePackUnit}
+                    onChange={(e) => setUsePackUnit(e.target.checked)}
+                    className="accent-[#107c41]"
+                  />
+                  Use {selected!.packUnit} (×{selected!.packSize} {selected!.unit})
+                </label>
+              )}
+            </div>
+            <input
+              type="number"
+              min="0.01"
+              step="any"
+              required
+              value={qtyInput}
+              onChange={(e) => setQtyInput(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-md font-mono"
+            />
+          </div>
+          <div className="px-3 py-2 rounded bg-slate-50 border border-slate-200 flex items-center justify-between font-mono tabular-nums">
+            <span className="font-sans text-slate-600">{t('स्टक प्रभाव', 'Stock Preview')}</span>
+            <span>
+              {prevStock} → <strong className={direction === 'in' ? 'text-emerald-700' : 'text-rose-700'}>{nextStock}</strong>{' '}
+              {selected?.unit}
+            </span>
+          </div>
+          <div>
+            <label className="block font-medium text-slate-700 mb-1">{t('कैफियत', 'Notes')}</label>
+            <input
+              type="text"
+              maxLength={240}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder={t('छोटो कारण लेख्नुहोस्...', 'Brief explanation...')}
+              className="w-full px-3 py-2 border border-slate-200 rounded-md"
+            />
+          </div>
+        </div>
+        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md"
+          >
+            {t('रद्द', 'Cancel')}
+          </button>
+          <button
+            type="submit"
+            disabled={saving || baseQty <= 0}
+            className="px-4 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-50 rounded-md"
+          >
+            {saving ? t('सेभ हुँदै...', 'Saving...') : t('मिलान सेभ गर्नुहोस्', 'Save Adjustment')}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

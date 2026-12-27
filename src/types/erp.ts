@@ -6,6 +6,7 @@ export type ExpensePaymentMethod = 'Cash' | 'Card' | 'Bank Transfer' | 'Digital 
 export type SaleStatus = 'Paid' | 'Pending' | 'Partial' | 'Voided';
 export type PurchaseStatus = 'Ordered' | 'Received' | 'Cancelled';
 export type PaymentStatus = 'Paid' | 'Unpaid' | 'Partial';
+export type PurchaseVatMode = 'none' | 'inclusive' | 'exclusive';
 export type ExpenseCategory =
   | 'Rent'
   | 'Utilities'
@@ -20,9 +21,12 @@ export type SheetId =
   | 'dashboard'
   | 'daybook'
   | 'reports'
+  | 'ird-register'
   | 'pos'
   | 'sales'
   | 'estimates'
+  | 'challans'
+  | 'recurring'
   | 'bill-designer'
   | 'storefront'
   | 'online-orders'
@@ -31,7 +35,10 @@ export type SheetId =
   | 'customers'
   | 'suppliers'
   | 'payments'
+  | 'cheques'
+  | 'deposits'
   | 'accounts'
+  | 'journals'
   | 'expenses'
   | 'formulas'
   | 'staff'
@@ -57,17 +64,17 @@ export const STAFF_ROLES: StaffRole[] = ['Owner', 'Manager', 'Cashier', 'Stock K
 
 export const ROLE_ALLOWED_SHEETS: Record<StaffRole, SheetId[]> = {
   Owner: [
-    'dashboard', 'daybook', 'reports', 'pos', 'sales', 'estimates', 'bill-designer',
+    'dashboard', 'daybook', 'reports', 'ird-register', 'pos', 'sales', 'estimates', 'challans', 'recurring', 'bill-designer',
     'storefront', 'online-orders',
-    'inventory', 'purchases', 'customers', 'suppliers', 'payments', 'accounts',
+    'inventory', 'purchases', 'customers', 'suppliers', 'payments', 'cheques', 'deposits', 'accounts', 'journals',
     'expenses', 'formulas', 'staff',
   ],
   Manager: [
-    'dashboard', 'daybook', 'reports', 'pos', 'sales', 'estimates', 'bill-designer',
+    'dashboard', 'daybook', 'reports', 'ird-register', 'pos', 'sales', 'estimates', 'challans', 'recurring', 'bill-designer',
     'storefront', 'online-orders',
-    'inventory', 'purchases', 'customers', 'suppliers', 'payments', 'accounts', 'expenses',
+    'inventory', 'purchases', 'customers', 'suppliers', 'payments', 'cheques', 'deposits', 'accounts', 'journals', 'expenses',
   ],
-  Cashier: ['pos', 'sales', 'estimates', 'online-orders', 'customers', 'payments', 'daybook'],
+  Cashier: ['pos', 'sales', 'estimates', 'challans', 'online-orders', 'customers', 'payments', 'deposits', 'daybook'],
   'Stock Keeper': ['dashboard', 'inventory', 'purchases', 'suppliers'],
 };
 
@@ -75,6 +82,7 @@ export interface ShopPrefs {
   dateMode: DateDisplayMode;
   preventOutOfStock: boolean;
   defaultPriceTier: PriceTier;
+  periodLockDate?: string;
 }
 
 export const DEFAULT_SHOP_PREFS: ShopPrefs = {
@@ -154,6 +162,8 @@ export interface Product {
   category: string;
   supplierName: string;
   unit: string;
+  packUnit?: string;
+  packSize?: number;
   costPrice: number;
   sellPrice: number;
   wholesalePrice?: number;
@@ -230,6 +240,9 @@ export interface Purchase {
   totalCost: number;
   status: PurchaseStatus;
   paymentStatus: PaymentStatus;
+  vatMode?: PurchaseVatMode;
+  vatRate?: number;
+  vatAmount?: number;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -254,6 +267,7 @@ export interface Customer {
   phone: string;
   email: string;
   balanceDue: number;
+  creditLimit?: number;
   notes: string;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
@@ -392,6 +406,7 @@ export interface StaffMember {
   email: string;
   role: StaffRole;
   active: boolean;
+  monthlySalary?: number;
   notes: string;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
@@ -430,6 +445,366 @@ export interface SalesReturn {
   refundMethod: RefundMethod;
   accountName: string;
   reason: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface ShiftClosing {
+  id: string;
+  ownerId: string;
+  shiftNo: string;
+  date: string;
+  dateBs: string;
+  cashierName: string;
+  openingFloat: number;
+  cashSales: number;
+  esewaSales: number;
+  khaltiSales: number;
+  bankSales: number;
+  cardSales: number;
+  creditSales: number;
+  totalSales: number;
+  invoiceCount: number;
+  cashPaymentsIn: number;
+  cashPaymentsOut: number;
+  cashExpenses: number;
+  cashRefunds: number;
+  expectedCash: number;
+  countedCash: number;
+  variance: number;
+  notes: string;
+  createdAt?: Timestamp | null;
+}
+
+export type PurchaseReturnRefundMethod = 'Adjust Payable' | 'Cash' | 'Digital Wallet' | 'Bank Transfer';
+export const PURCHASE_RETURN_REFUND_METHODS: PurchaseReturnRefundMethod[] = [
+  'Adjust Payable',
+  'Cash',
+  'Digital Wallet',
+  'Bank Transfer',
+];
+
+export interface PurchaseReturnItem {
+  productId: string;
+  sku: string;
+  productName: string;
+  qty: number;
+  unitCost: number;
+  refundSubtotal: number;
+}
+
+export interface PurchaseReturn {
+  id: string;
+  ownerId: string;
+  debitNoteNo: string;
+  poNo: string;
+  date: string;
+  supplierId: string;
+  supplierName: string;
+  items: PurchaseReturnItem[];
+  subtotal: number;
+  taxAmount: number;
+  totalRefund: number;
+  refundMethod: PurchaseReturnRefundMethod;
+  accountName: string;
+  reason: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export type ChequeDirection = 'Received' | 'Issued';
+export type ChequeStatus = 'Pending' | 'Deposited' | 'Cleared' | 'Bounced' | 'Void';
+export const CHEQUE_DIRECTIONS: ChequeDirection[] = ['Received', 'Issued'];
+export const CHEQUE_STATUSES: ChequeStatus[] = ['Pending', 'Deposited', 'Cleared', 'Bounced', 'Void'];
+
+export interface Cheque {
+  id: string;
+  ownerId: string;
+  chequeNo: string;
+  direction: ChequeDirection;
+  bankName: string;
+  issueDate: string;
+  chequeDate: string;
+  partyType: PartyType;
+  partyId: string;
+  partyName: string;
+  amount: number;
+  status: ChequeStatus;
+  accountId: string;
+  accountName: string;
+  refNo: string;
+  clearedDate: string;
+  notes: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export type DepositKind = 'Advance' | 'Security';
+export type DepositStatus = 'Open' | 'Partially Applied' | 'Applied' | 'Refunded';
+export const DEPOSIT_KINDS: DepositKind[] = ['Advance', 'Security'];
+export const DEPOSIT_STATUSES: DepositStatus[] = ['Open', 'Partially Applied', 'Applied', 'Refunded'];
+
+export interface CustomerDeposit {
+  id: string;
+  ownerId: string;
+  refNo: string;
+  date: string;
+  customerId: string;
+  customerName: string;
+  kind: DepositKind;
+  amount: number;
+  appliedAmount: number;
+  paymentMethod: ExpensePaymentMethod;
+  accountId: string;
+  accountName: string;
+  status: DepositStatus;
+  notes: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export type ChallanStatus = 'Draft' | 'Delivered' | 'Invoiced' | 'Cancelled';
+export const CHALLAN_STATUSES: ChallanStatus[] = ['Draft', 'Delivered', 'Invoiced', 'Cancelled'];
+
+export interface ChallanItem {
+  productId: string;
+  sku: string;
+  productName: string;
+  qty: number;
+  unit: string;
+  unitPrice: number;
+  unitCost: number;
+  discount: number;
+}
+
+export interface DeliveryChallan {
+  id: string;
+  ownerId: string;
+  challanNo: string;
+  date: string;
+  customerId: string;
+  customerName: string;
+  deliveryAddress: string;
+  items: ChallanItem[];
+  discount: number;
+  taxAmount: number;
+  totalAmount: number;
+  status: ChallanStatus;
+  invoicedNo: string;
+  notes: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export type RecurringDayMode = 'number' | 'last_day';
+export const RECURRING_DAY_MODES: RecurringDayMode[] = ['number', 'last_day'];
+
+export interface RecurringItem {
+  productId: string;
+  sku: string;
+  productName: string;
+  qty: number;
+  unitPrice: number;
+  unitCost: number;
+  discount: number;
+}
+
+export interface RecurringInvoice {
+  id: string;
+  ownerId: string;
+  templateName: string;
+  customerId: string;
+  customerName: string;
+  items: RecurringItem[];
+  discount: number;
+  taxRate: number;
+  taxAmount: number;
+  totalAmount: number;
+  dayMode: RecurringDayMode;
+  dayOfMonth: number;
+  nextRunDate: string;
+  lastRunDate: string;
+  active: boolean;
+  notes: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export type StockAdjustmentDirection = 'in' | 'out';
+export type StockAdjustmentReason =
+  | 'Damaged'
+  | 'Lost'
+  | 'Expired'
+  | 'Count Correction'
+  | 'Internal Use'
+  | 'Found';
+
+export const STOCK_ADJUSTMENT_REASONS: StockAdjustmentReason[] = [
+  'Damaged',
+  'Lost',
+  'Expired',
+  'Count Correction',
+  'Internal Use',
+  'Found',
+];
+
+export interface StockAdjustment {
+  id: string;
+  ownerId: string;
+  refNo: string;
+  date: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  direction: StockAdjustmentDirection;
+  reason: StockAdjustmentReason;
+  qty: number;
+  unit: string;
+  prevStock: number;
+  newStock: number;
+  notes: string;
+  createdAt?: Timestamp | null;
+}
+
+// ---- Option D: Double-Entry Journals, Payroll, Advances, TDS & Tax Payments ----
+export type JournalAccountType = 'Asset' | 'Liability' | 'Equity' | 'Income' | 'Expense';
+export const JOURNAL_ACCOUNT_TYPES: JournalAccountType[] = [
+  'Asset',
+  'Liability',
+  'Equity',
+  'Income',
+  'Expense',
+];
+
+export interface JournalLine {
+  accountName: string;
+  accountType: JournalAccountType;
+  debit: number;
+  credit: number;
+  partyName: string;
+}
+
+export interface JournalEntry {
+  id: string;
+  ownerId: string;
+  voucherNo: string;
+  date: string;
+  narration: string;
+  lines: JournalLine[];
+  totalDebit: number;
+  totalCredit: number;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export type StaffAdvanceStatus = 'Pending' | 'Recovered';
+export const STAFF_ADVANCE_STATUSES: StaffAdvanceStatus[] = ['Pending', 'Recovered'];
+
+export interface StaffAdvance {
+  id: string;
+  ownerId: string;
+  refNo: string;
+  date: string;
+  staffId: string;
+  staffName: string;
+  amount: number;
+  paymentMethod: ExpensePaymentMethod;
+  accountName: string;
+  status: StaffAdvanceStatus;
+  recoveredInRunId: string;
+  notes: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export type PayrollStatus = 'Draft' | 'Paid';
+export const PAYROLL_STATUSES: PayrollStatus[] = ['Draft', 'Paid'];
+export type PayrollPaymentMethod = 'Cash' | 'Bank Transfer' | 'Digital Wallet';
+export const PAYROLL_PAYMENT_METHODS: PayrollPaymentMethod[] = [
+  'Bank Transfer',
+  'Cash',
+  'Digital Wallet',
+];
+
+export interface PayrollItem {
+  staffId: string;
+  staffName: string;
+  role: StaffRole;
+  grossSalary: number;
+  advanceDeduction: number;
+  tdsDeduction: number;
+  netPayable: number;
+}
+
+export interface PayrollRun {
+  id: string;
+  ownerId: string;
+  runNo: string;
+  periodBs: string;
+  date: string;
+  items: PayrollItem[];
+  totalGross: number;
+  totalAdvances: number;
+  totalTds: number;
+  totalNet: number;
+  status: PayrollStatus;
+  paymentMethod: PayrollPaymentMethod;
+  accountName: string;
+  notes: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export type TdsCategory =
+  | 'Rent'
+  | 'Service / Consultancy'
+  | 'Salary'
+  | 'Contract'
+  | 'Commission'
+  | 'Interest / Dividend'
+  | 'Other';
+
+export const TDS_CATEGORIES: { id: TdsCategory; defaultRate: number }[] = [
+  { id: 'Rent', defaultRate: 10 },
+  { id: 'Service / Consultancy', defaultRate: 1.5 },
+  { id: 'Salary', defaultRate: 1 },
+  { id: 'Contract', defaultRate: 1.5 },
+  { id: 'Commission', defaultRate: 15 },
+  { id: 'Interest / Dividend', defaultRate: 5 },
+  { id: 'Other', defaultRate: 1.5 },
+];
+export const TDS_CATEGORY_NAMES: TdsCategory[] = TDS_CATEGORIES.map((c) => c.id);
+
+export interface TdsEntry {
+  id: string;
+  ownerId: string;
+  refNo: string;
+  date: string;
+  periodBs: string;
+  payeeName: string;
+  payeePan: string;
+  category: TdsCategory;
+  baseAmount: number;
+  tdsRate: number;
+  tdsAmount: number;
+  notes: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export type TaxPaymentKind = 'VAT' | 'TDS' | 'Income Tax';
+export const TAX_PAYMENT_KINDS: TaxPaymentKind[] = ['VAT', 'TDS', 'Income Tax'];
+
+export interface TaxPayment {
+  id: string;
+  ownerId: string;
+  voucherNo: string;
+  date: string;
+  periodBs: string;
+  kind: TaxPaymentKind;
+  amount: number;
+  paymentMethod: PayrollPaymentMethod;
+  notes: string;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }

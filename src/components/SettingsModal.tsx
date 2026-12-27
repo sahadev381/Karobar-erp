@@ -9,6 +9,7 @@ import {
   ShopProfile,
 } from '../types/erp';
 import { downloadTemplate } from '../lib/excelIO';
+import { DualDatePicker } from './DualDatePicker';
 
 interface SettingsModalProps {
   profile: ShopProfile;
@@ -26,6 +27,7 @@ export function SettingsModal({ profile, prefs, onSave, onClose }: SettingsModal
   const [dateMode, setDateMode] = useState<DateDisplayMode>(prefs.dateMode);
   const [defaultPriceTier, setDefaultPriceTier] = useState<PriceTier>(prefs.defaultPriceTier);
   const [preventOutOfStock, setPreventOutOfStock] = useState(prefs.preventOutOfStock);
+  const [periodLockDate, setPeriodLockDate] = useState(prefs.periodLockDate ?? '');
   const [saving, setSaving] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -42,6 +44,7 @@ export function SettingsModal({ profile, prefs, onSave, onClose }: SettingsModal
           dateMode,
           defaultPriceTier,
           preventOutOfStock,
+          periodLockDate: periodLockDate.trim(),
         }
       );
       onClose();
@@ -133,6 +136,29 @@ export function SettingsModal({ profile, prefs, onSave, onClose }: SettingsModal
               </div>
             </div>
           </label>
+
+          <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="font-medium text-slate-900">Fiscal Period Lock Date (Optional)</label>
+              {periodLockDate && (
+                <button
+                  type="button"
+                  onClick={() => setPeriodLockDate('')}
+                  className="text-[11px] font-medium text-red-600 hover:underline"
+                >
+                  Unlock
+                </button>
+              )}
+            </div>
+            <DualDatePicker
+              value={periodLockDate}
+              onChange={setPeriodLockDate}
+              placeholder="No lock set (allow all dates)"
+            />
+            <div className="text-[11px] text-slate-500">
+              Prevents posting new manual journal vouchers on or before this closed date.
+            </div>
+          </div>
 
           <div className="pt-3 border-t border-slate-200">
             <p className="font-medium text-slate-700 mb-2">Excel Import Templates</p>
