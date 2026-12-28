@@ -23,15 +23,21 @@ import {
 } from '../types/erp';
 import { formatBsShort } from './nepaliDate';
 import {
+  CouponType,
   createDefaultStorefrontDraft,
+  makeTrackingId,
+  normalizeCouponCode,
+  normalizePhoneLast4,
   OnlineOrder,
   OnlineOrderItem,
   OnlineOrderPaymentMethod,
   OnlineOrderStatus,
+  OrderTrackingInfo,
   PublicCatalogItem,
   PublicStorefrontConfig,
   STOREFRONT_LIMITS,
   StorefrontBlock,
+  StorefrontCoupon,
   StorefrontDraft,
 } from '../types/storefront';
 
@@ -445,6 +451,8 @@ export interface CreatePublicOrderInput {
   items: OnlineOrderItem[];
   subtotal: number;
   deliveryFee: number;
+  discount?: number;
+  couponCode?: string;
   total: number;
 }
 
@@ -486,6 +494,12 @@ export async function createPublicOnlineOrder(
     items: safeItems,
     subtotal: clampNum(input.subtotal, 0, 50000000),
     deliveryFee: clampNum(input.deliveryFee, 0, 50000),
+    ...(input.couponCode && (input.discount ?? 0) > 0
+      ? {
+          couponCode: normalizeCouponCode(input.couponCode),
+          discount: clampNum(input.discount, 0, 50000000),
+        }
+      : {}),
     total: clampNum(input.total, 0, 50050000),
     linkedSaleId: '',
     createdAt: serverTimestamp(),
@@ -493,8 +507,37 @@ export async function createPublicOnlineOrder(
   };
 
   const path = `storefronts/${slug}/orders/${orderId}`;
+  const phoneLast4 = normalizePhoneLast4(payload.customerPhone);
+  const trackId = makeTrackingId(orderNo, payload.customerPhone);
+  const itemsSummary = safeItems
+    .slice(0, STOREFRONT_LIMITS.maxOrderItems)
+    .map((it) => `${trimStr(it.name, 100)} × ${it.qty}`);
+  const itemCount = safeItems.reduce((sum, it) => sum + it.qty, 0);
+
   try {
-    await setDoc(doc(db, 'storefronts', slug, 'orders', orderId), payload);
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'storefronts', slug, 'orders', orderId), payload);
+    if (trackId && phoneLast4.length === 4 && itemCount >= 1 && itemsSummary.length >= 1) {
+      batch.set(doc(db, 'storefronts', slug, 'tracking', trackId), {
+        ownerId: input.ownerId,
+        orderNo,
+        phoneLast4,
+        status: 'New' as OnlineOrderStatus,
+        dateAd,
+        dateBs,
+        deliveryArea: payload.deliveryArea,
+        paymentMethod: payload.paymentMethod,
+        subtotal: payload.subtotal,
+        deliveryFee: payload.deliveryFee,
+        total: payload.total,
+        itemCount,
+        itemsSummary,
+        linkedSaleId: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
     return {
       id: orderId,
       ...payload,
@@ -503,6 +546,42 @@ export async function createPublicOnlineOrder(
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchPublicOrderTracking(
+  rawSlug: string,
+  rawOrderNo: string,
+  rawPhone: string
+): Promise<OrderTrackingInfo | null> {
+  const slug = sanitizeSlug(rawSlug);
+  const trackId = makeTrackingId(rawOrderNo, rawPhone);
+  if (!slug || !trackId) return null;
+  try {
+    const snap = await getDoc(doc(db, 'storefronts', slug, 'tracking', trackId));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      id: snap.id,
+      ownerId: String(data.ownerId || ''),
+      orderNo: String(data.orderNo || ''),
+      phoneLast4: String(data.phoneLast4 || ''),
+      status: (data.status as OnlineOrderStatus) || 'New',
+      dateAd: String(data.dateAd || todayIso()),
+      dateBs: String(data.dateBs || ''),
+      deliveryArea: String(data.deliveryArea || ''),
+      paymentMethod: (data.paymentMethod as OnlineOrderPaymentMethod) || 'COD',
+      subtotal: Number(data.subtotal) || 0,
+      deliveryFee: Number(data.deliveryFee) || 0,
+      total: Number(data.total) || 0,
+      itemCount: Number(data.itemCount) || 0,
+      itemsSummary: Array.isArray(data.itemsSummary) ? (data.itemsSummary as string[]) : [],
+      linkedSaleId: data.linkedSaleId ? String(data.linkedSaleId) : '',
+      createdAt: data.createdAt as Timestamp | null,
+      updatedAt: data.updatedAt as Timestamp | null,
+    };
+  } catch {
+    return null;
   }
 }
 
@@ -569,7 +648,21 @@ export async function updateOnlineOrderStatus(
   slug: string,
   orderId: string,
   status: OnlineOrderStatus,
-  linkedSaleId?: string
+  linkedSaleId?: string,
+  orderSnapshot?: Pick<
+    OnlineOrder,
+    | 'ownerId'
+    | 'orderNo'
+    | 'customerPhone'
+    | 'dateAd'
+    | 'dateBs'
+    | 'deliveryArea'
+    | 'paymentMethod'
+    | 'subtotal'
+    | 'deliveryFee'
+    | 'total'
+    | 'items'
+  >
 ): Promise<void> {
   const safeSlug = sanitizeSlug(slug);
   const path = `storefronts/${safeSlug}/orders/${orderId}`;
@@ -582,17 +675,185 @@ export async function updateOnlineOrderStatus(
       patch.linkedSaleId = trimStr(linkedSaleId, 80);
     }
     await updateDoc(doc(db, 'storefronts', safeSlug, 'orders', orderId), patch);
+
+    if (orderSnapshot) {
+      const trackId = makeTrackingId(orderSnapshot.orderNo, orderSnapshot.customerPhone);
+      if (trackId) {
+        const trackRef = doc(db, 'storefronts', safeSlug, 'tracking', trackId);
+        const existingTrack = await getDoc(trackRef).catch(() => null);
+        if (existingTrack && existingTrack.exists()) {
+          await updateDoc(trackRef, patch).catch(() => {});
+        } else {
+          const phoneLast4 = normalizePhoneLast4(orderSnapshot.customerPhone);
+          const itemsSummary = (orderSnapshot.items || [])
+            .slice(0, STOREFRONT_LIMITS.maxOrderItems)
+            .map((it) => `${trimStr(it.name, 100)} × ${it.qty}`);
+          const itemCount = (orderSnapshot.items || []).reduce((s, it) => s + Math.max(1, it.qty), 0);
+          if (phoneLast4.length === 4 && itemCount >= 1 && itemsSummary.length >= 1) {
+            await setDoc(trackRef, {
+              ownerId: orderSnapshot.ownerId,
+              orderNo: orderSnapshot.orderNo,
+              phoneLast4,
+              status,
+              dateAd: orderSnapshot.dateAd,
+              dateBs: orderSnapshot.dateBs,
+              deliveryArea: orderSnapshot.deliveryArea,
+              paymentMethod: orderSnapshot.paymentMethod,
+              subtotal: orderSnapshot.subtotal,
+              deliveryFee: orderSnapshot.deliveryFee,
+              total: orderSnapshot.total,
+              itemCount,
+              itemsSummary,
+              linkedSaleId: trimStr(linkedSaleId ?? '', 80),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            }).catch(() => {});
+          }
+        }
+      }
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }
 
-export async function deleteOnlineOrder(slug: string, orderId: string): Promise<void> {
+export async function deleteOnlineOrder(
+  slug: string,
+  orderId: string,
+  orderNo?: string,
+  customerPhone?: string
+): Promise<void> {
   const safeSlug = sanitizeSlug(slug);
   const path = `storefronts/${safeSlug}/orders/${orderId}`;
   try {
     await deleteDoc(doc(db, 'storefronts', safeSlug, 'orders', orderId));
+    if (orderNo && customerPhone) {
+      const trackId = makeTrackingId(orderNo, customerPhone);
+      if (trackId) {
+        await deleteDoc(doc(db, 'storefronts', safeSlug, 'tracking', trackId)).catch(() => {});
+      }
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
+
+export async function listOwnerCoupons(rawSlug: string): Promise<StorefrontCoupon[]> {
+  const slug = sanitizeSlug(rawSlug);
+  if (!slug) return [];
+  const path = `storefronts/${slug}/coupons`;
+  try {
+    const snap = await getDocs(query(collection(db, 'storefronts', slug, 'coupons'), limit(100)));
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          ownerId: String(data.ownerId || ''),
+          code: String(data.code || d.id),
+          type: (data.type === 'fixed' ? 'fixed' : 'percent') as CouponType,
+          value: Number(data.value) || 0,
+          minOrder: Number(data.minOrder) || 0,
+          active: Boolean(data.active),
+          expiresAt: String(data.expiresAt || ''),
+          updatedAt: data.updatedAt as Timestamp | null,
+        };
+      })
+      .sort((a, b) => a.code.localeCompare(b.code));
+  } catch (err) {
+    console.warn('Coupons load error:', err);
+    return [];
+  }
+}
+
+export async function saveStorefrontCoupon(
+  rawSlug: string,
+  ownerId: string,
+  input: {
+    code: string;
+    type: CouponType;
+    value: number;
+    minOrder: number;
+    active: boolean;
+    expiresAt: string;
+  }
+): Promise<StorefrontCoupon> {
+  const slug = sanitizeSlug(rawSlug);
+  const code = normalizeCouponCode(input.code);
+  if (!slug || code.length < 3) {
+    throw new Error('Coupon code must be 3–24 letters, numbers, or hyphens.');
+  }
+  const type: CouponType = input.type === 'fixed' ? 'fixed' : 'percent';
+  const value = clampNum(input.value, 0.01, type === 'percent' ? 100 : 100000);
+  const minOrder = clampNum(input.minOrder, 0, 1000000);
+  const expiresAt = /^\d{4}-\d{2}-\d{2}$/.test(input.expiresAt.trim()) ? input.expiresAt.trim() : '';
+  const path = `storefronts/${slug}/coupons/${code}`;
+  try {
+    await setDoc(doc(db, 'storefronts', slug, 'coupons', code), {
+      ownerId,
+      code,
+      type,
+      value,
+      minOrder,
+      active: Boolean(input.active),
+      expiresAt,
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      id: code,
+      ownerId,
+      code,
+      type,
+      value,
+      minOrder,
+      active: Boolean(input.active),
+      expiresAt,
+      updatedAt: null,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteStorefrontCoupon(rawSlug: string, rawCode: string): Promise<void> {
+  const slug = sanitizeSlug(rawSlug);
+  const code = normalizeCouponCode(rawCode);
+  if (!slug || !code) return;
+  const path = `storefronts/${slug}/coupons/${code}`;
+  try {
+    await deleteDoc(doc(db, 'storefronts', slug, 'coupons', code));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function lookupPublicCoupon(
+  rawSlug: string,
+  rawCode: string
+): Promise<StorefrontCoupon | null> {
+  const slug = sanitizeSlug(rawSlug);
+  const code = normalizeCouponCode(rawCode);
+  if (!slug || code.length < 3) return null;
+  try {
+    const snap = await getDoc(doc(db, 'storefronts', slug, 'coupons', code));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    if (!data.active) return null;
+    const expiresAt = String(data.expiresAt || '');
+    if (expiresAt && expiresAt < todayIso()) return null;
+    return {
+      id: snap.id,
+      ownerId: String(data.ownerId || ''),
+      code: String(data.code || snap.id),
+      type: (data.type === 'fixed' ? 'fixed' : 'percent') as CouponType,
+      value: Number(data.value) || 0,
+      minOrder: Number(data.minOrder) || 0,
+      active: Boolean(data.active),
+      expiresAt,
+      updatedAt: data.updatedAt as Timestamp | null,
+    };
+  } catch {
+    return null;
+  }
+}
+

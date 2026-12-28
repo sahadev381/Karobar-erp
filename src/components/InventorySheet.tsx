@@ -59,6 +59,13 @@ export function InventorySheet({
   const [stockFilter, setStockFilter] = useState<StockFilter>('all');
   const [showAdd, setShowAdd] = useState(false);
   const [showAdjustModal, setShowAdjustModal] = useState(false);
+  const [adjustPreset, setAdjustPreset] = useState<{
+    productId: string;
+    reason: StockAdjustmentReason;
+    direction: StockAdjustmentDirection;
+    qty: string;
+    notes: string;
+  } | null>(null);
   const [qrModalIds, setQrModalIds] = useState<string[] | null>(null);
   const [showLookupScanner, setShowLookupScanner] = useState(false);
   const [showBarcodeCapture, setShowBarcodeCapture] = useState(false);
@@ -592,7 +599,7 @@ export function InventorySheet({
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:border-[#107c41] hover:text-[#107c41] disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
               >
                 <QrCode className="w-3.5 h-3.5" />
-                {t('बारकोड / QR स्टिकर', 'Barcode & QR')}
+                {t('QR / बारकोड लेबल पाना', 'Print Label Sheet')}
               </button>
               <button
                 type="button"
@@ -637,7 +644,7 @@ export function InventorySheet({
                   )}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-3">
                 {expiryStats.expired > 0 && (
                   <button
                     type="button"
@@ -645,6 +652,29 @@ export function InventorySheet({
                     className="text-red-700 font-semibold hover:underline"
                   >
                     {t('म्याद सकिएको देखाउनुहोस्', 'Show Expired')}
+                  </button>
+                )}
+                {expiryStats.expired > 0 && onCreateStockAdjustment && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const firstExpired = products.find((p) => getExpiryStatus(p.expiryDate).state === 'expired' && p.stockQty > 0)
+                        ?? products.find((p) => getExpiryStatus(p.expiryDate).state === 'expired');
+                      if (!firstExpired) return;
+                      setAdjustPreset({
+                        productId: firstExpired.id,
+                        reason: 'Expired',
+                        direction: 'out',
+                        qty: String(Math.max(1, firstExpired.stockQty)),
+                        notes: firstExpired.batchNo
+                          ? `Batch ${firstExpired.batchNo} expired (${firstExpired.expiryDate || ''})`
+                          : `Expired (${firstExpired.expiryDate || ''})`,
+                      });
+                      setShowAdjustModal(true);
+                    }}
+                    className="px-2.5 py-1 rounded bg-red-700 hover:bg-red-800 text-white font-semibold"
+                  >
+                    {t('म्याद सकिएको घटाउनुहोस्', 'Log Expiry Write-Off')}
                   </button>
                 )}
                 {expiryStats.near > 0 && (
@@ -697,6 +727,7 @@ export function InventorySheet({
         <StockAdjustmentsTab
           dateMode={dateMode}
           search={search}
+          products={products}
           adjustments={stockAdjustments}
           onDelete={onDeleteStockAdjustment}
         />
@@ -981,7 +1012,7 @@ export function InventorySheet({
                   disabled={saving}
                   className="px-4 py-2 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-60 rounded-md"
                 >
-                  {saving ? 'Adding...' : 'Save Product'}
+                  {saving ? t('थप्दैछ...', 'Adding...') : t('सामान सुरक्षित गर्नुहोस्', 'Save Product')}
                 </button>
               </div>
             </form>
@@ -1135,10 +1166,15 @@ export function InventorySheet({
         <StockAdjustmentModal
           products={products}
           nextRefNo={`ADJ-${1001 + stockAdjustments.length}`}
-          onClose={() => setShowAdjustModal(false)}
+          preset={adjustPreset}
+          onClose={() => {
+            setShowAdjustModal(false);
+            setAdjustPreset(null);
+          }}
           onSubmit={async (input) => {
             await onCreateStockAdjustment(input);
             setShowAdjustModal(false);
+            setAdjustPreset(null);
             setActiveTab('adjustments');
           }}
         />
@@ -1150,31 +1186,43 @@ export function InventorySheet({
 interface StockAdjustmentsTabProps {
   dateMode: DateDisplayMode;
   search: string;
+  products: Product[];
   adjustments: StockAdjustment[];
   onDelete?: (adjustmentId: string) => Promise<void>;
 }
 
-function StockAdjustmentsTab({ dateMode, search, adjustments, onDelete }: StockAdjustmentsTabProps) {
+function StockAdjustmentsTab({ dateMode, search, products, adjustments, onDelete }: StockAdjustmentsTabProps) {
   const { t } = useLanguage();
+  const [onlyExpired, setOnlyExpired] = useState(false);
+  const productById = useMemo(() => {
+    const map = new Map<string, Product>();
+    for (const p of products) map.set(p.id, p);
+    return map;
+  }, [products]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return adjustments;
-    return adjustments.filter(
-      (a) =>
+    return adjustments.filter((a) => {
+      if (onlyExpired && a.reason !== 'Expired') return false;
+      if (!q) return true;
+      return (
         a.refNo.toLowerCase().includes(q) ||
         a.productName.toLowerCase().includes(q) ||
         a.sku.toLowerCase().includes(q) ||
         a.reason.toLowerCase().includes(q) ||
         a.notes.toLowerCase().includes(q)
-    );
-  }, [adjustments, search]);
+      );
+    });
+  }, [adjustments, search, onlyExpired]);
 
   const totalOutQty = filtered.filter((a) => a.direction === 'out').reduce((s, a) => s + a.qty, 0);
   const totalInQty = filtered.filter((a) => a.direction === 'in').reduce((s, a) => s + a.qty, 0);
+  const expiredLogs = adjustments.filter((a) => a.reason === 'Expired');
+  const expiredWriteOffQty = expiredLogs.reduce((s, a) => s + (a.direction === 'out' ? a.qty : 0), 0);
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="grid grid-cols-3 border-b border-slate-200 divide-x divide-slate-200 bg-white text-xs">
+      <div className="grid grid-cols-2 sm:grid-cols-4 border-b border-slate-200 divide-x divide-slate-200 bg-white text-xs">
         <div className="px-4 py-2.5">
           <div className="text-slate-500">{t('जम्मा मिलान', 'Total Logs')}</div>
           <div className="font-mono font-bold text-base text-slate-900">{filtered.length}</div>
@@ -1187,6 +1235,16 @@ function StockAdjustmentsTab({ dateMode, search, adjustments, onDelete }: StockA
           <div className="text-rose-700">{t('स्टक घटाइयो (Out)', 'Adjusted Out')}</div>
           <div className="font-mono font-bold text-base text-rose-800">−{totalOutQty}</div>
         </div>
+        <button
+          type="button"
+          onClick={() => setOnlyExpired((v) => !v)}
+          className={`px-4 py-2.5 text-left transition-colors ${onlyExpired ? 'bg-amber-50' : 'hover:bg-slate-50'}`}
+        >
+          <div className="text-amber-800 font-medium">
+            {t('म्याद सकिएको राइट-अफ', 'Expiry Write-Offs')} ({expiredLogs.length})
+          </div>
+          <div className="font-mono font-bold text-base text-amber-900">−{expiredWriteOffQty}</div>
+        </button>
       </div>
 
       <div className="flex-1 overflow-auto">
@@ -1195,7 +1253,7 @@ function StockAdjustmentsTab({ dateMode, search, adjustments, onDelete }: StockA
             <tr>
               <th className="px-3 py-2.5 text-left font-semibold">Ref #</th>
               <th className="px-3 py-2.5 text-left font-semibold">{t('मिति', 'Date')}</th>
-              <th className="px-3 py-2.5 text-left font-semibold">{t('सामान', 'Product')}</th>
+              <th className="px-3 py-2.5 text-left font-semibold">{t('सामान / ब्याच', 'Product / Batch')}</th>
               <th className="px-3 py-2.5 text-center font-semibold">{t('कारण', 'Reason')}</th>
               <th className="px-3 py-2.5 text-right font-semibold">{t('परिवर्तन', 'Qty Change')}</th>
               <th className="px-3 py-2.5 text-right font-semibold">{t('पहिले → पछि', 'Stock Before → After')}</th>
@@ -1222,7 +1280,10 @@ function StockAdjustmentsTab({ dateMode, search, adjustments, onDelete }: StockA
                   </td>
                   <td className="px-3 py-2">
                     <div className="font-medium text-slate-900">{adj.productName}</div>
-                    <div className="font-mono text-[10px] text-slate-400">{adj.sku}</div>
+                    <div className="font-mono text-[10px] text-slate-400">
+                      {adj.sku}
+                      {productById.get(adj.productId)?.batchNo ? ` · Batch ${productById.get(adj.productId)?.batchNo}` : ''}
+                    </div>
                   </td>
                   <td className="px-3 py-2 text-center">
                     <span
@@ -1272,19 +1333,26 @@ function StockAdjustmentsTab({ dateMode, search, adjustments, onDelete }: StockA
 interface StockAdjustmentModalProps {
   products: Product[];
   nextRefNo: string;
+  preset?: {
+    productId: string;
+    reason: StockAdjustmentReason;
+    direction: StockAdjustmentDirection;
+    qty: string;
+    notes: string;
+  } | null;
   onClose: () => void;
   onSubmit: (input: StockAdjustmentInput) => Promise<void>;
 }
 
-function StockAdjustmentModal({ products, nextRefNo, onClose, onSubmit }: StockAdjustmentModalProps) {
+function StockAdjustmentModal({ products, nextRefNo, preset, onClose, onSubmit }: StockAdjustmentModalProps) {
   const { t } = useLanguage();
-  const [productId, setProductId] = useState(products[0]?.id ?? '');
+  const [productId, setProductId] = useState(preset?.productId || products[0]?.id || '');
   const [date, setDate] = useState(todayIso());
-  const [direction, setDirection] = useState<StockAdjustmentDirection>('out');
-  const [reason, setReason] = useState<StockAdjustmentReason>('Damaged');
-  const [qtyInput, setQtyInput] = useState('1');
+  const [direction, setDirection] = useState<StockAdjustmentDirection>(preset?.direction ?? 'out');
+  const [reason, setReason] = useState<StockAdjustmentReason>(preset?.reason ?? 'Damaged');
+  const [qtyInput, setQtyInput] = useState(preset?.qty ?? '1');
   const [usePackUnit, setUsePackUnit] = useState(false);
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(preset?.notes ?? '');
   const [saving, setSaving] = useState(false);
 
   const selected = products.find((p) => p.id === productId);

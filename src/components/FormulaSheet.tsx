@@ -8,6 +8,7 @@ import {
   makeCellKey,
 } from '../lib/formulaEngine';
 import { exportSheetFile } from '../lib/excelIO';
+import { useLanguage } from '../context/LanguageContext';
 
 const NUM_COLS = 8; // A..H
 const NUM_ROWS = 22;
@@ -56,6 +57,7 @@ interface FormulaSheetProps {
 }
 
 export function FormulaSheet({ cells, metrics, onSaveCell }: FormulaSheetProps) {
+  const { t } = useLanguage();
   const [selected, setSelected] = useState<{ r: number; c: number }>({ r: 4, c: 1 });
   const [editing, setEditing] = useState(false);
   const [formulaInput, setFormulaInput] = useState('');
@@ -142,7 +144,10 @@ export function FormulaSheet({ cells, metrics, onSaveCell }: FormulaSheetProps) 
           type="text"
           value={formulaInput}
           onChange={(e) => setFormulaInput(e.target.value)}
-          placeholder="Type text, number, or formula like =SUM(B4:B6) or =NET_PROFIT"
+          placeholder={t(
+            'टेक्स्ट, संख्या वा सूत्र लेख्नुहोस् जस्तै =SUM(B4:B6) वा =NET_PROFIT',
+            'Type text, number, or formula like =SUM(B4:B6) or =NET_PROFIT'
+          )}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               commit(formulaInput);
@@ -161,7 +166,7 @@ export function FormulaSheet({ cells, metrics, onSaveCell }: FormulaSheetProps) 
           className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-md whitespace-nowrap shrink-0"
         >
           <Info className="w-3.5 h-3.5" />
-          Functions
+          {t('सूत्रहरू', 'Functions')}
         </button>
         {cells.length > 0 && (
           <button
@@ -169,7 +174,7 @@ export function FormulaSheet({ cells, metrics, onSaveCell }: FormulaSheetProps) 
             onClick={handleLoadTemplate}
             className="px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-md whitespace-nowrap shrink-0 hidden sm:inline-block"
           >
-            Reset P&amp;L Model
+            {t('P&L मोडेल रिसेट', 'Reset P&L Model')}
           </button>
         )}
         <button
@@ -185,15 +190,15 @@ export function FormulaSheet({ cells, metrics, onSaveCell }: FormulaSheetProps) 
       {showHelp && (
         <div className="bg-slate-50 border-b border-slate-200 px-4 py-3 text-xs text-slate-700 flex flex-wrap gap-x-6 gap-y-2">
           <div>
-            <span className="font-semibold text-slate-900">Functions: </span>
+            <span className="font-semibold text-slate-900">{t('सूत्रहरू: ', 'Functions: ')}</span>
             <span className="font-mono text-[11px]">SUM, AVERAGE, MIN, MAX, COUNT, ROUND, ABS, IF</span>
           </div>
           <div>
-            <span className="font-semibold text-slate-900">Live Shop Tokens: </span>
+            <span className="font-semibold text-slate-900">{t('लाइभ पसल टोकन: ', 'Live Shop Tokens: ')}</span>
             <span className="font-mono text-[11px]">{ERP_FORMULA_TOKENS.join(', ')}</span>
           </div>
           <div>
-            <span className="font-semibold text-slate-900">Example: </span>
+            <span className="font-semibold text-slate-900">{t('उदाहरण: ', 'Example: ')}</span>
             <span className="font-mono text-[11px]">=IF(NET_PROFIT&gt;0,&quot;Profitable&quot;,&quot;Loss&quot;)</span>
           </div>
         </div>

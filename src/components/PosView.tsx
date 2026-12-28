@@ -129,6 +129,10 @@ interface PosViewProps {
     balanceDue?: number;
     creditLimit?: number;
   }) => Promise<Customer>;
+  loyaltyEnabled?: boolean;
+  loyaltyEarnPerAmount?: number;
+  loyaltyPointValue?: number;
+  onUpdateCustomerLoyalty?: (customerId: string, nextPoints: number) => Promise<void>;
 }
 
 interface SavedReceiptMeta {
@@ -179,6 +183,10 @@ export function PosView({
   nextInvoiceNo,
   onCreateMultiSale,
   onQuickAddCustomer,
+  loyaltyEnabled = false,
+  loyaltyEarnPerAmount = 100,
+  loyaltyPointValue = 1,
+  onUpdateCustomerLoyalty,
 }: PosViewProps) {
   const { t } = useLanguage();
   const effectiveTemplate = billTemplate ?? createDefaultBillTemplate(shopName);
@@ -198,6 +206,7 @@ export function PosView({
   const [selectedCustomer, setSelectedCustomer] = useState('Walk-in Customer');
   const [billDate, setBillDate] = useState(todayIso());
   const [discount, setDiscount] = useState(0);
+  const [redeemPointsInput, setRedeemPointsInput] = useState('');
   const [applyTax, setApplyTax] = useState(defaultTaxRate > 0);
   const [paymentMode, setPaymentMode] = useState<'single' | 'split'>('single');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Cash');
@@ -217,6 +226,8 @@ export function PosView({
   const [printedSplitLegs, setPrintedSplitLegs] = useState<SplitPaymentLeg[] | null>(null);
   const [showCameraScanner, setShowCameraScanner] = useState(false);
   const [mobilePane, setMobilePane] = useState<'products' | 'cart'>('products');
+  const [previewPaper, setPreviewPaper] = useState<'A4' | '80mm' | '58mm' | null>(null);
+  const [compactThermal, setCompactThermal] = useState(false);
 
   // Sound toggle
   const [soundEnabled, setSoundEnabled] = useState(() => {
@@ -601,12 +612,33 @@ export function PosView({
     setCart((prev) => prev.map((i) => (i.product.id === productId ? { ...i, qty: nextQty } : i)));
   };
 
+  const linkedCustomer = useMemo(
+    () => customers.find((c) => c.name === selectedCustomer),
+    [customers, selectedCustomer]
+  );
+
+  const safeEarnPer = Math.max(1, loyaltyEarnPerAmount || 100);
+  const safePointVal = Math.max(0.01, loyaltyPointValue || 1);
+  const availableLoyaltyPts = linkedCustomer ? Math.max(0, Math.floor(linkedCustomer.loyaltyPoints ?? 0)) : 0;
+
   const cartCount = cart.reduce((acc, i) => acc + i.qty, 0);
   const subtotal = cart.reduce((acc, i) => acc + Math.max(0, i.qty * i.unitPrice - i.discount), 0);
-  const safeDiscount = Math.min(subtotal, Math.max(0, discount));
+  const baseDiscount = Math.min(subtotal, Math.max(0, discount));
+  const maxRedeemablePts =
+    loyaltyEnabled && linkedCustomer && availableLoyaltyPts > 0
+      ? Math.min(availableLoyaltyPts, Math.floor(Math.max(0, subtotal - baseDiscount) / safePointVal))
+      : 0;
+  const redeemedPoints =
+    loyaltyEnabled && linkedCustomer
+      ? Math.min(maxRedeemablePts, Math.max(0, Math.floor(Number(redeemPointsInput) || 0)))
+      : 0;
+  const loyaltyDiscount = Number((redeemedPoints * safePointVal).toFixed(2));
+  const safeDiscount = Math.min(subtotal, Number((baseDiscount + loyaltyDiscount).toFixed(2)));
   const taxable = Math.max(0, subtotal - safeDiscount);
   const taxAmount = applyTax ? Number(((taxable * defaultTaxRate) / 100).toFixed(2)) : 0;
   const total = Number((taxable + taxAmount).toFixed(2));
+  const pointsToEarn =
+    loyaltyEnabled && linkedCustomer && total > 0 ? Math.floor(total / safeEarnPer) : 0;
 
   // Generate QR data URL when QR Pay modal is opened
   useEffect(() => {
@@ -628,11 +660,6 @@ export function PosView({
       active = false;
     };
   }, [showQrPay, effectiveTemplate.qrPaymentId, effectiveTemplate.qrLabel, effectiveTemplate.shopName, shopName, currency, nextInvoiceNo, total]);
-
-  const linkedCustomer = useMemo(
-    () => customers.find((c) => c.name === selectedCustomer),
-    [customers, selectedCustomer]
-  );
 
   // Compute payment amounts for Single vs Split mode
   const isCredit = paymentMode === 'single' && paymentMethod === 'Credit';
@@ -948,8 +975,14 @@ export function PosView({
               }
             : null;
 
+        if (loyaltyEnabled && linkedCustomer && onUpdateCustomerLoyalty && (redeemedPoints > 0 || pointsToEarn > 0)) {
+          const nextPts = Math.max(0, availableLoyaltyPts - redeemedPoints + pointsToEarn);
+          await onUpdateCustomerLoyalty(linkedCustomer.id, nextPts).catch(() => {});
+        }
+
         setCart([]);
         setDiscount(0);
+        setRedeemPointsInput('');
         setPaidInput('');
         setSplitAmount1('');
         setCreditWarning(null);
@@ -994,6 +1027,11 @@ export function PosView({
       status,
       paidAmount,
       onCreateMultiSale,
+      loyaltyEnabled,
+      onUpdateCustomerLoyalty,
+      redeemedPoints,
+      pointsToEarn,
+      availableLoyaltyPts,
     ]
   );
 
@@ -1104,7 +1142,7 @@ export function PosView({
               : 'border-transparent text-slate-600'
           }`}
         >
-          सामानहरू
+          {t('सामानहरू', 'Products')}
         </button>
         <button
           type="button"
@@ -1115,7 +1153,7 @@ export function PosView({
               : 'border-transparent text-slate-600'
           }`}
         >
-          कार्ट ({cartCount} · {formatMoney(total, currency)})
+          {t('कार्ट', 'Cart')} ({cartCount} · {formatMoney(total, currency)})
         </button>
       </div>
 
@@ -1429,6 +1467,27 @@ export function PosView({
           <span><kbd className="font-mono px-1 py-0.5 bg-white border border-slate-200 rounded text-[10px]">F8</kbd> सेभ बिल</span>
           <span><kbd className="font-mono px-1 py-0.5 bg-white border border-slate-200 rounded text-[10px]">F9</kbd> सेभ र प्रिन्ट</span>
         </div>
+
+        {/* Sticky mobile checkout launch bar */}
+        {cart.length > 0 && (
+          <div className="lg:hidden shrink-0 px-3 py-2.5 bg-white border-t border-slate-200 shadow-lg flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] text-slate-500">
+                {cartCount} {t('सामान', 'items')}
+              </p>
+              <p className="text-sm font-mono font-bold text-slate-900 tabular-nums truncate">
+                {formatMoney(total, currency)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobilePane('cart')}
+              className="min-h-[44px] px-5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] active:bg-[#0a542b] rounded-md whitespace-nowrap"
+            >
+              {t('बिल तिर्नुहोस् →', 'Checkout →')}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Right: Cart & Checkout */}
@@ -1444,14 +1503,26 @@ export function PosView({
               हालको बिल · <span className="font-mono">{nextInvoiceNo}</span>
             </span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            {cart.length > 0 && (
+              <button
+                type="button"
+                onClick={handleHoldCurrentBill}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:text-amber-800 hover:underline"
+                title={t('बिल होल्ड गर्नुहोस् (F6)', 'Hold bill (F6)')}
+              >
+                <PauseCircle className="w-3.5 h-3.5" />
+                {t('होल्ड', 'Hold')}
+              </button>
+            )}
             {heldBills.length > 0 && (
               <button
                 type="button"
                 onClick={() => setShowHeldModal(true)}
-                className="text-[11px] font-medium text-amber-700 hover:underline tabular-nums"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 tabular-nums"
               >
-                होल्ड ({heldBills.length})
+                <PlayCircle className="w-3 h-3" />
+                {t('होल्ड', 'Held')} ({heldBills.length})
               </button>
             )}
             {cart.length > 0 && (
@@ -1460,7 +1531,7 @@ export function PosView({
                 onClick={() => setCart([])}
                 className="text-[11px] font-medium text-red-600 hover:underline"
               >
-                खाली गर्नुहोस्
+                {t('खाली', 'Clear')}
               </button>
             )}
           </div>
@@ -1506,12 +1577,49 @@ export function PosView({
           {linkedCustomer && ((linkedCustomer.balanceDue ?? 0) > 0 || (linkedCustomer.creditLimit ?? 0) > 0) && (
             <div className="mt-1 flex items-center justify-between text-[10.5px] font-mono tabular-nums text-slate-600">
               <span>
-                Due: <strong className={linkedCustomer.balanceDue > 0 ? 'text-amber-700' : 'text-slate-700'}>{formatMoney(linkedCustomer.balanceDue || 0, currency)}</strong>
+                {t('बाँकी:', 'Due:')} <strong className={linkedCustomer.balanceDue > 0 ? 'text-amber-700' : 'text-slate-700'}>{formatMoney(linkedCustomer.balanceDue || 0, currency)}</strong>
               </span>
               {(linkedCustomer.creditLimit ?? 0) > 0 && (
                 <span>
-                  Limit: <strong>{formatMoney(linkedCustomer.creditLimit || 0, currency)}</strong>
+                  {t('सीमा:', 'Limit:')} <strong>{formatMoney(linkedCustomer.creditLimit || 0, currency)}</strong>
                 </span>
+              )}
+            </div>
+          )}
+          {loyaltyEnabled && linkedCustomer && (
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-2 py-1.5 bg-emerald-50/70 border border-emerald-200/80 rounded text-[11px]">
+              <span className="font-mono tabular-nums text-[#0d6835] font-semibold">
+                {t('पोइन्ट:', 'Points:')} {availableLoyaltyPts}
+                {pointsToEarn > 0 && (
+                  <span className="ml-1.5 font-normal text-emerald-700">
+                    (+{pointsToEarn} {t('थपिने', 'earn')})
+                  </span>
+                )}
+              </span>
+              {maxRedeemablePts > 0 && (
+                <div className="inline-flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={0}
+                    max={maxRedeemablePts}
+                    value={redeemPointsInput}
+                    onChange={(e) => setRedeemPointsInput(e.target.value)}
+                    placeholder={t('प्रयोग', 'Redeem')}
+                    className="w-16 px-1.5 py-0.5 text-[11px] font-mono bg-white border border-emerald-300 rounded outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setRedeemPointsInput(redeemedPoints > 0 ? '' : String(maxRedeemablePts))}
+                    className="px-1.5 py-0.5 text-[10px] font-semibold text-[#0d6835] bg-white border border-emerald-300 rounded hover:bg-emerald-100"
+                  >
+                    {redeemedPoints > 0 ? t('हटाउ', 'Clear') : t('सबै', 'Max')}
+                  </button>
+                  {loyaltyDiscount > 0 && (
+                    <span className="text-[10.5px] font-mono text-[#0d6835]">
+                      -{formatMoney(loyaltyDiscount, currency)}
+                    </span>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -1550,10 +1658,10 @@ export function PosView({
                   <button
                     type="button"
                     onClick={() => updateCartQty(item.product.id, item.qty - 1)}
-                    className="p-1 border border-slate-200 rounded hover:bg-slate-100"
+                    className="min-w-[36px] min-h-[36px] lg:min-w-0 lg:min-h-0 flex items-center justify-center p-1 border border-slate-200 rounded hover:bg-slate-100"
                     aria-label="परिमाण घटाउनुहोस्"
                   >
-                    <Minus className="w-3 h-3" />
+                    <Minus className="w-3.5 h-3.5" />
                   </button>
                   <span className="w-7 text-center font-mono tabular-nums font-semibold">
                     {item.qty}
@@ -1561,18 +1669,18 @@ export function PosView({
                   <button
                     type="button"
                     onClick={() => updateCartQty(item.product.id, item.qty + 1)}
-                    className="p-1 border border-slate-200 rounded hover:bg-slate-100"
+                    className="min-w-[36px] min-h-[36px] lg:min-w-0 lg:min-h-0 flex items-center justify-center p-1 border border-slate-200 rounded hover:bg-slate-100"
                     aria-label="परिमाण बढाउनुहोस्"
                   >
-                    <Plus className="w-3 h-3" />
+                    <Plus className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
                     onClick={() => updateCartQty(item.product.id, 0)}
-                    className="p-1 text-slate-400 hover:text-red-600 ml-0.5"
+                    className="min-w-[36px] min-h-[36px] lg:min-w-0 lg:min-h-0 flex items-center justify-center p-1 text-slate-400 hover:text-red-600 ml-0.5"
                     aria-label="सामान हटाउनुहोस्"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -1846,18 +1954,18 @@ export function PosView({
               type="button"
               disabled={cart.length === 0 || saving}
               onClick={() => handleCheckout(false)}
-              className="py-2.5 text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-50 rounded-md"
+              className="min-h-[44px] py-2.5 text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-50 rounded-md"
             >
-              बिल सेभ (F8)
+              {t('बिल सेभ (F8)', 'Save Bill (F8)')}
             </button>
             <button
               type="button"
               disabled={cart.length === 0 || saving}
               onClick={() => handleCheckout(true)}
-              className="py-2.5 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-50 rounded-md"
+              className="min-h-[44px] py-2.5 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-50 rounded-md"
             >
               <Printer className="w-3.5 h-3.5" />
-              सेभ र प्रिन्ट (F9)
+              {t('सेभ र प्रिन्ट (F9)', 'Save & Print (F9)')}
             </button>
           </div>
         </div>
@@ -1868,7 +1976,9 @@ export function PosView({
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md shadow-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <span className="text-xs font-bold text-slate-900">होल्ड गरिएका बिलहरू ({heldBills.length})</span>
+              <span className="text-xs font-bold text-slate-900">
+                {t('होल्ड गरिएका बिलहरू', 'Held Carts & Recall')} ({heldBills.length})
+              </span>
               <button type="button" onClick={() => setShowHeldModal(false)} className="p-1 text-slate-400 hover:text-slate-700">
                 <X className="w-4 h-4" />
               </button>
@@ -1876,17 +1986,17 @@ export function PosView({
             <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
               {heldBills.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-400">
-                  अहिले कुनै होल्ड गरिएको बिल छैन।
+                  {t('अहिले कुनै होल्ड गरिएको बिल छैन। (F6 थिचेर बिल होल्ड गर्नुहोस्)', 'No held carts right now. Press F6 or Hold to park a cart.')}
                 </div>
               ) : (
                 heldBills.map((hb) => {
                   const hbTotal = hb.cart.reduce((s, c) => s + c.qty * c.unitPrice - c.discount, 0) - hb.discount;
                   return (
-                    <div key={hb.id} className="p-3.5 flex items-center justify-between gap-3 text-xs">
+                    <div key={hb.id} className="p-3.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-50/70">
                       <div className="min-w-0">
                         <div className="font-semibold text-slate-900 truncate">{hb.label}</div>
                         <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
-                          {hb.savedAt} · {hb.cart.reduce((s, c) => s + c.qty, 0)} सामान · {formatMoney(Math.max(0, hbTotal), currency)}
+                          {hb.savedAt} · {hb.cart.reduce((s, c) => s + c.qty, 0)} {t('सामान', 'items')} · {formatMoney(Math.max(0, hbTotal), currency)}
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -1896,13 +2006,14 @@ export function PosView({
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded"
                         >
                           <PlayCircle className="w-3.5 h-3.5" />
-                          खोल्नुहोस्
+                          {t('खोल्नुहोस्', 'Recall')}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDiscardHeldBill(hb.id)}
                           className="p-1.5 text-slate-400 hover:text-red-600 rounded"
-                          aria-label="हटाउनुहोस्"
+                          aria-label={t('हटाउनुहोस्', 'Discard')}
+                          title={t('हटाउनुहोस्', 'Discard')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -2243,28 +2354,62 @@ export function PosView({
       {printedSales && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4 overflow-auto">
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-2xl shadow-xl overflow-hidden my-auto">
-            <div className="no-print px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <div className="no-print px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
               <span className="text-xs font-semibold text-slate-700">
-                Bill Saved · {printedSales[0].invoiceNo}
+                {t('बिल सेभ भयो', 'Bill Saved')} · {printedSales[0].invoiceNo}
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setPrintedSales(null);
-                  setPrintedSplitLegs(null);
-                }}
-                className="p-1 text-slate-400 hover:text-slate-700"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <div className="inline-flex p-0.5 bg-slate-200/80 rounded text-[10.5px] font-semibold">
+                  {(['A4', '80mm', '58mm'] as const).map((sz) => {
+                    const active = (previewPaper ?? effectiveTemplate.paperSize) === sz;
+                    return (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => setPreviewPaper(sz)}
+                        className={`px-2 py-0.5 rounded transition-colors ${
+                          active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {sz}
+                      </button>
+                    );
+                  })}
+                </div>
+                {(previewPaper ?? effectiveTemplate.paperSize) !== 'A4' && (
+                  <label className="inline-flex items-center gap-1 text-[10.5px] font-medium text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={compactThermal}
+                      onChange={(e) => setCompactThermal(e.target.checked)}
+                      className="accent-[#107c41]"
+                    />
+                    {t('कम्प्याक्ट', 'Compact')}
+                  </label>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrintedSales(null);
+                    setPrintedSplitLegs(null);
+                  }}
+                  className="p-1 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
             <div className="p-6 bg-slate-50 overflow-auto max-h-[75vh] print:p-0 print:bg-white print:max-h-none space-y-3">
               <BillPreview
-                template={effectiveTemplate}
+                template={{
+                  ...effectiveTemplate,
+                  paperSize: previewPaper ?? effectiveTemplate.paperSize,
+                }}
                 sales={printedSales}
                 customer={customers.find((c) => c.name === printedSales[0].customerName)}
                 currency={currency}
                 dateMode={dateMode}
+                compactThermal={compactThermal}
               />
               {printedSplitLegs && printedSplitLegs.length > 1 && (
                 <div className="max-w-md mx-auto p-3 bg-white border border-slate-200 rounded text-xs space-y-1">

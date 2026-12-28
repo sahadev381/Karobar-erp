@@ -15,8 +15,11 @@ import {
 import { db, handleFirestoreError, OperationType } from './firebase';
 import {
   ACCOUNT_TYPES,
+  AUDIT_ACTIONS,
   Account,
   AccountType,
+  AuditAction,
+  AuditLog,
   BillPaperSize,
   BillTemplate,
   CHALLAN_STATUSES,
@@ -220,6 +223,7 @@ export async function fetchAllWorkbookData(uid: string) {
     payrollRuns,
     tdsEntries,
     taxPayments,
+    auditLogs,
   ] = await Promise.all([
     col<Product>('products'),
     col<Sale>('sales'),
@@ -244,6 +248,7 @@ export async function fetchAllWorkbookData(uid: string) {
     col<PayrollRun>('payrollRuns'),
     col<TdsEntry>('tdsEntries'),
     col<TaxPayment>('taxPayments'),
+    col<AuditLog>('auditLogs'),
   ]);
 
   return {
@@ -270,6 +275,7 @@ export async function fetchAllWorkbookData(uid: string) {
     payrollRuns: payrollRuns.sort((a, b) => b.date.localeCompare(a.date) || b.runNo.localeCompare(a.runNo)),
     tdsEntries: tdsEntries.sort((a, b) => b.date.localeCompare(a.date) || b.refNo.localeCompare(a.refNo)),
     taxPayments: taxPayments.sort((a, b) => b.date.localeCompare(a.date) || b.voucherNo.localeCompare(a.voucherNo)),
+    auditLogs: auditLogs.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)),
   };
 }
 
@@ -752,6 +758,9 @@ export async function updateCustomer(
   if (patch.balanceDue !== undefined) sanitized.balanceDue = clampNum(patch.balanceDue, 0, 100000000);
   if (patch.creditLimit !== undefined && Number.isFinite(Number(patch.creditLimit))) {
     sanitized.creditLimit = clampNum(Math.max(0, Number(patch.creditLimit)), 0, 100000000);
+  }
+  if (patch.loyaltyPoints !== undefined && Number.isFinite(Number(patch.loyaltyPoints))) {
+    sanitized.loyaltyPoints = clampNum(Math.max(0, Number(patch.loyaltyPoints)), 0, 10000000);
   }
   if (patch.notes !== undefined) sanitized.notes = clampStr(patch.notes, LIMITS.notes, '');
   try {
@@ -2791,3 +2800,171 @@ export async function deleteTaxPayment(uid: string, paymentId: string): Promise<
     handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
+
+// ---- Activity Audit Log (Append-Only) ----
+export type AuditLogInput = {
+  action: AuditAction;
+  entityType: string;
+  refNo?: string;
+  summary: string;
+  actorRole: StaffRole;
+  amount?: number;
+  date?: string;
+};
+
+export async function createAuditLog(uid: string, input: AuditLogInput): Promise<AuditLog> {
+  const id = makeSafeId('aud');
+  const path = `users/${uid}/auditLogs/${id}`;
+  const action: AuditAction = AUDIT_ACTIONS.includes(input.action) ? input.action : 'SETTINGS_UPDATE';
+  const actorRole: StaffRole = STAFF_ROLES.includes(input.actorRole) ? input.actorRole : 'Owner';
+  const clean = {
+    action,
+    entityType: clampStr(input.entityType, 40, 'Record'),
+    refNo: clampStr(input.refNo, 60, ''),
+    summary: clampStr(input.summary, 240, 'Activity recorded'),
+    actorRole,
+    amount: clampNum(Math.max(0, input.amount ?? 0), 0, 1000000000),
+    date: safeDate(input.date || todayIso()),
+  };
+  try {
+    await setDoc(doc(db, 'users', uid, 'auditLogs', id), {
+      ownerId: uid,
+      ...clean,
+      createdAt: serverTimestamp(),
+    });
+    return { id, ownerId: uid, ...clean };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+// ---- Additional Batch Excel Imports (Customers, Suppliers, Purchases) ----
+export async function batchImportCustomers(uid: string, rows: CustomerInput[]): Promise<Customer[]> {
+  const created: Customer[] = [];
+  for (let i = 0; i < rows.length; i += 400) {
+    const chunk = rows.slice(i, i + 400);
+    const batch = writeBatch(db);
+    for (const input of chunk) {
+      const id = makeSafeId('cus');
+      const clean: CustomerInput = {
+        name: clampStr(input.name, LIMITS.customerName, 'Customer'),
+        phone: clampStr(input.phone, LIMITS.phone, ''),
+        email: clampStr(input.email, LIMITS.email, ''),
+        balanceDue: clampNum(Math.max(0, input.balanceDue), 0, 100000000),
+        notes: clampStr(input.notes, LIMITS.notes, ''),
+      };
+      if (input.creditLimit !== undefined && Number.isFinite(Number(input.creditLimit)) && Number(input.creditLimit) > 0) {
+        clean.creditLimit = clampNum(Number(input.creditLimit), 0, 100000000);
+      }
+      batch.set(doc(db, 'users', uid, 'customers', id), {
+        ownerId: uid,
+        ...clean,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      created.push({ id, ownerId: uid, ...clean });
+    }
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${uid}/customers`);
+    }
+  }
+  return created;
+}
+
+export async function batchImportSuppliers(uid: string, rows: SupplierInput[]): Promise<Supplier[]> {
+  const created: Supplier[] = [];
+  for (let i = 0; i < rows.length; i += 400) {
+    const chunk = rows.slice(i, i + 400);
+    const batch = writeBatch(db);
+    for (const input of chunk) {
+      const id = makeSafeId('sup');
+      const clean: SupplierInput = {
+        name: clampStr(input.name, LIMITS.supplierName, 'Supplier'),
+        contactPerson: clampStr(input.contactPerson, LIMITS.customerName, ''),
+        phone: clampStr(input.phone, LIMITS.phone, ''),
+        email: clampStr(input.email, LIMITS.email, ''),
+        leadTimeDays: clampNum(Math.max(0, input.leadTimeDays), 0, 365),
+        balanceOwed: clampNum(Math.max(0, input.balanceOwed), 0, 100000000),
+        notes: clampStr(input.notes, LIMITS.notes, ''),
+      };
+      batch.set(doc(db, 'users', uid, 'suppliers', id), {
+        ownerId: uid,
+        ...clean,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      created.push({ id, ownerId: uid, ...clean });
+    }
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${uid}/suppliers`);
+    }
+  }
+  return created;
+}
+
+export async function batchImportPurchases(uid: string, rows: PurchaseInput[]): Promise<Purchase[]> {
+  const created: Purchase[] = [];
+  for (let i = 0; i < rows.length; i += 400) {
+    const chunk = rows.slice(i, i + 400);
+    const batch = writeBatch(db);
+    for (const input of chunk) {
+      const id = makeSafeId('pur');
+      const qty = clampNum(Math.max(0.01, input.qty), 0.01, 1000000);
+      const unitCost = clampNum(Math.max(0, input.unitCost), 0, 10000000);
+      const baseTotal = qty * unitCost;
+      const vatMode: 'none' | 'inclusive' | 'exclusive' =
+        input.vatMode === 'inclusive' || input.vatMode === 'exclusive' ? input.vatMode : 'none';
+      const vatRate = vatMode === 'none' ? 0 : clampNum(input.vatRate ?? 13, 0, 50);
+      let vatAmount = 0;
+      let totalCost = baseTotal;
+      if (vatMode === 'inclusive' && vatRate > 0) {
+        const taxableBase = baseTotal / (1 + vatRate / 100);
+        vatAmount = clampNum(Math.round((baseTotal - taxableBase) * 100) / 100, 0, 100000000);
+        totalCost = clampNum(Math.round(baseTotal * 100) / 100, 0, 100000000);
+      } else if (vatMode === 'exclusive' && vatRate > 0) {
+        vatAmount = clampNum(Math.round(((baseTotal * vatRate) / 100) * 100) / 100, 0, 100000000);
+        totalCost = clampNum(Math.round((baseTotal + vatAmount) * 100) / 100, 0, 100000000);
+      } else {
+        totalCost = clampNum(Math.round(baseTotal * 100) / 100, 0, 100000000);
+      }
+      const status: PurchaseStatus = PURCHASE_STATUSES.includes(input.status) ? input.status : 'Received';
+      const paymentStatus: PaymentStatus = PAYMENT_STATUSES.includes(input.paymentStatus)
+        ? input.paymentStatus
+        : 'Paid';
+      const clean = {
+        poNo: clampStr(input.poNo, LIMITS.poNo, `PO-${id.slice(-4).toUpperCase()}`),
+        date: safeDate(input.date),
+        supplierName: clampStr(input.supplierName, LIMITS.supplierName, 'Supplier'),
+        productId: clampStr(input.productId, 128, ''),
+        sku: clampStr(input.sku, LIMITS.sku, 'IMPORT'),
+        productName: clampStr(input.productName, LIMITS.productName, 'Imported Item'),
+        qty,
+        unitCost,
+        totalCost,
+        status,
+        paymentStatus,
+        vatMode,
+        vatRate,
+        vatAmount,
+      };
+      batch.set(doc(db, 'users', uid, 'purchases', id), {
+        ownerId: uid,
+        ...clean,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      created.push({ id, ownerId: uid, ...clean });
+    }
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${uid}/purchases`);
+    }
+  }
+  return created;
+}
+

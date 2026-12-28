@@ -14,6 +14,7 @@ import {
 import { BarChart3, TrendingUp } from 'lucide-react';
 import { CurrencyCode, Expense, Sale, formatMoney } from '../types/erp';
 import { BS_MONTHS_NE, adToBs, formatBsCompactNe } from '../lib/nepaliDate';
+import { useLanguage } from '../context/LanguageContext';
 
 type Granularity = 'daily' | 'monthly';
 type ChartKind = 'bar' | 'area';
@@ -66,6 +67,7 @@ export function RevenueTrendChart({
   expenses,
   showTable = false,
 }: RevenueTrendChartProps) {
+  const { t } = useLanguage();
   const [granularity, setGranularity] = useState<Granularity>('daily');
   const [chartKind, setChartKind] = useState<ChartKind>('bar');
 
@@ -164,13 +166,19 @@ export function RevenueTrendChart({
         <div>
           <h3 className="text-sm font-bold text-slate-900">
             {granularity === 'daily'
-              ? 'दैनिक बिक्री आम्दानी ट्रेन्ड (Daily Revenue)'
-              : 'मासिक बिक्री आम्दानी ट्रेन्ड (Monthly Revenue)'}
+              ? t('दैनिक बिक्री आम्दानी ट्रेन्ड', 'Daily Revenue Trend')
+              : t('मासिक बिक्री आम्दानी ट्रेन्ड', 'Monthly Revenue Trend')}
           </h3>
           <p className="text-[11px] text-slate-500">
             {granularity === 'daily'
-              ? 'पछिल्ला ३० सक्रिय दिनको बिक्री, कुल नाफा र खर्च विवरण'
-              : 'पछिल्ला १२ महिनाको बिक्री, कुल नाफा र खर्च विश्लेषण (BS / AD)'}
+              ? t(
+                  'पछिल्ला ३० सक्रिय दिनको बिक्री, कुल नाफा र खर्च विवरण',
+                  'Sales, gross profit, and expenses across the last 30 active days'
+                )
+              : t(
+                  'पछिल्ला १२ महिनाको बिक्री, कुल नाफा र खर्च विश्लेषण (BS / AD)',
+                  'Sales, gross profit, and expenses across the last 12 months (BS / AD)'
+                )}
           </p>
         </div>
 
@@ -185,7 +193,7 @@ export function RevenueTrendChart({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              दैनिक (Daily)
+              {t('दैनिक', 'Daily')}
             </button>
             <button
               type="button"
@@ -196,7 +204,7 @@ export function RevenueTrendChart({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              मासिक (Monthly)
+              {t('मासिक', 'Monthly')}
             </button>
           </div>
 
@@ -204,8 +212,8 @@ export function RevenueTrendChart({
             <button
               type="button"
               onClick={() => setChartKind('bar')}
-              title="बार चार्ट"
-              aria-label="बार चार्ट"
+              title={t('बार चार्ट', 'Bar chart')}
+              aria-label={t('बार चार्ट', 'Bar chart')}
               className={`p-1.5 rounded transition-colors ${
                 chartKind === 'bar'
                   ? 'bg-white text-[#107c41] shadow-sm'
@@ -217,8 +225,8 @@ export function RevenueTrendChart({
             <button
               type="button"
               onClick={() => setChartKind('area')}
-              title="ट्रेन्ड एरिया चार्ट"
-              aria-label="ट्रेन्ड एरिया चार्ट"
+              title={t('ट्रेन्ड एरिया चार्ट', 'Trend area chart')}
+              aria-label={t('ट्रेन्ड एरिया चार्ट', 'Trend area chart')}
               className={`p-1.5 rounded transition-colors ${
                 chartKind === 'area'
                   ? 'bg-white text-[#107c41] shadow-sm'
@@ -234,21 +242,21 @@ export function RevenueTrendChart({
       {/* Summary strip */}
       <div className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-200 border-b border-slate-200 bg-slate-50/70 text-xs">
         <div className="px-4 py-2.5">
-          <div className="text-[11px] text-slate-500">अवधि बिक्री (Revenue)</div>
+          <div className="text-[11px] text-slate-500">{t('अवधि बिक्री', 'Period Revenue')}</div>
           <div className="font-mono tabular-nums font-bold text-slate-900 text-sm mt-0.5">
             {formatMoney(stats.totalRevenue, currency)}
           </div>
         </div>
         <div className="px-4 py-2.5">
           <div className="text-[11px] text-slate-500">
-            औसत ({granularity === 'daily' ? 'प्रति दिन' : 'प्रति महिना'})
+            {t('औसत', 'Average')} ({granularity === 'daily' ? t('प्रति दिन', 'per day') : t('प्रति महिना', 'per month')})
           </div>
           <div className="font-mono tabular-nums font-bold text-slate-900 text-sm mt-0.5">
             {formatMoney(stats.avgRevenue, currency)}
           </div>
         </div>
         <div className="px-4 py-2.5">
-          <div className="text-[11px] text-slate-500">उच्चतम बिक्री</div>
+          <div className="text-[11px] text-slate-500">{t('उच्चतम बिक्री', 'Peak Sales')}</div>
           <div className="font-mono tabular-nums font-bold text-[#107c41] text-sm mt-0.5">
             {stats.peak ? formatMoney(stats.peak.revenue, currency) : formatMoney(0, currency)}
           </div>
@@ -257,12 +265,12 @@ export function RevenueTrendChart({
           )}
         </div>
         <div className="px-4 py-2.5">
-          <div className="text-[11px] text-slate-500">सक्रिय बिल / कुल नाफा</div>
+          <div className="text-[11px] text-slate-500">{t('सक्रिय बिल / कुल नाफा', 'Bills / Gross Profit')}</div>
           <div className="font-mono tabular-nums font-bold text-slate-900 text-sm mt-0.5">
-            {stats.totalInvoices} बिल
+            {stats.totalInvoices} {t('बिल', 'bills')}
           </div>
           <div className="text-[10.5px] font-mono tabular-nums text-[#1f6feb]">
-            नाफा: {formatMoney(stats.totalProfit, currency)}
+            {t('नाफा:', 'Profit:')} {formatMoney(stats.totalProfit, currency)}
           </div>
         </div>
       </div>
@@ -272,7 +280,7 @@ export function RevenueTrendChart({
         {series.length === 0 ? (
           <div className="h-64 flex flex-col items-center justify-center text-xs text-slate-400">
             <TrendingUp className="w-7 h-7 text-slate-300 mb-2" />
-            <span>छानिएको अवधिमा बिक्री वा खर्चको डेटा भेटिएन।</span>
+            <span>{t('छानिएको अवधिमा बिक्री वा खर्चको डेटा भेटिएन।', 'No sales or expense data found for this period.')}</span>
           </div>
         ) : (
           <div className="h-72 w-full">
@@ -298,7 +306,7 @@ export function RevenueTrendChart({
                       const pt = payload?.[0]?.payload as TrendPoint | undefined;
                       if (!pt) return '';
                       return pt.secondaryLabel
-                        ? `${pt.fullLabel} (${pt.secondaryLabel}) · ${pt.invoices} बिल`
+                        ? `${pt.fullLabel} (${pt.secondaryLabel}) · ${pt.invoices} ${t('बिल', 'bills')}`
                         : pt.fullLabel;
                     }}
                     formatter={(value, name) => [formatMoney(Number(value ?? 0), currency), name]}
@@ -311,21 +319,21 @@ export function RevenueTrendChart({
                   <Legend wrapperStyle={{ fontSize: 11 }} />
                   <Bar
                     dataKey="revenue"
-                    name="बिक्री आम्दानी"
+                    name={t('बिक्री आम्दानी', 'Revenue')}
                     fill="#107c41"
                     radius={[4, 4, 0, 0]}
                     maxBarSize={42}
                   />
                   <Bar
                     dataKey="grossProfit"
-                    name="कुल नाफा"
+                    name={t('कुल नाफा', 'Gross Profit')}
                     fill="#1f6feb"
                     radius={[4, 4, 0, 0]}
                     maxBarSize={42}
                   />
                   <Bar
                     dataKey="expenses"
-                    name="खर्च"
+                    name={t('खर्च', 'Expenses')}
                     fill="#d97706"
                     radius={[4, 4, 0, 0]}
                     maxBarSize={42}
@@ -362,7 +370,7 @@ export function RevenueTrendChart({
                       const pt = payload?.[0]?.payload as TrendPoint | undefined;
                       if (!pt) return '';
                       return pt.secondaryLabel
-                        ? `${pt.fullLabel} (${pt.secondaryLabel}) · ${pt.invoices} बिल`
+                        ? `${pt.fullLabel} (${pt.secondaryLabel}) · ${pt.invoices} ${t('बिल', 'bills')}`
                         : pt.fullLabel;
                     }}
                     formatter={(value, name) => [formatMoney(Number(value ?? 0), currency), name]}
@@ -376,7 +384,7 @@ export function RevenueTrendChart({
                   <Area
                     type="monotone"
                     dataKey="revenue"
-                    name="बिक्री आम्दानी"
+                    name={t('बिक्री आम्दानी', 'Revenue')}
                     stroke="#107c41"
                     strokeWidth={2.2}
                     fill="url(#revFill)"
@@ -384,7 +392,7 @@ export function RevenueTrendChart({
                   <Area
                     type="monotone"
                     dataKey="grossProfit"
-                    name="कुल नाफा"
+                    name={t('कुल नाफा', 'Gross Profit')}
                     stroke="#1f6feb"
                     strokeWidth={1.8}
                     fill="url(#profFill)"
@@ -392,7 +400,7 @@ export function RevenueTrendChart({
                   <Area
                     type="monotone"
                     dataKey="expenses"
-                    name="खर्च"
+                    name={t('खर्च', 'Expenses')}
                     stroke="#d97706"
                     strokeWidth={1.6}
                     fill="transparent"
@@ -411,13 +419,13 @@ export function RevenueTrendChart({
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
               <tr>
                 <th className="px-4 py-2 text-left font-semibold">
-                  {granularity === 'daily' ? 'मिति (BS / AD)' : 'महिना (BS / AD)'}
+                  {granularity === 'daily' ? t('मिति (BS / AD)', 'Date (BS / AD)') : t('महिना (BS / AD)', 'Month (BS / AD)')}
                 </th>
-                <th className="px-4 py-2 text-right font-semibold">बिल संख्या</th>
-                <th className="px-4 py-2 text-right font-semibold">बिक्री आम्दानी</th>
-                <th className="px-4 py-2 text-right font-semibold">कुल नाफा</th>
-                <th className="px-4 py-2 text-right font-semibold">खर्च</th>
-                <th className="px-4 py-2 text-right font-semibold">खुद नाफा</th>
+                <th className="px-4 py-2 text-right font-semibold">{t('बिल संख्या', 'Bills')}</th>
+                <th className="px-4 py-2 text-right font-semibold">{t('बिक्री आम्दानी', 'Revenue')}</th>
+                <th className="px-4 py-2 text-right font-semibold">{t('कुल नाफा', 'Gross Profit')}</th>
+                <th className="px-4 py-2 text-right font-semibold">{t('खर्च', 'Expenses')}</th>
+                <th className="px-4 py-2 text-right font-semibold">{t('खुद नाफा', 'Net Profit')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">

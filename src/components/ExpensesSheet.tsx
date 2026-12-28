@@ -13,6 +13,7 @@ import {
 import { ExpenseInput } from '../lib/erpService';
 import { exportSheetFile } from '../lib/excelIO';
 import { ActiveCellInfo, GridColumn, SpreadsheetGrid } from './SpreadsheetGrid';
+import { useLanguage } from '../context/LanguageContext';
 
 interface ExpensesSheetProps {
   currency: CurrencyCode;
@@ -31,6 +32,7 @@ export function ExpensesSheet({
   onDeleteExpense,
   onActiveCellChange,
 }: ExpensesSheetProps) {
+  const { t } = useLanguage();
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState<'all' | ExpenseCategory>('all');
   const [showAdd, setShowAdd] = useState(false);
@@ -60,11 +62,11 @@ export function ExpensesSheet({
 
   const columns: GridColumn<Expense>[] = useMemo(
     () => [
-      { key: 'refNo', header: 'Ref #', mono: true, editable: true, getValue: (r) => r.refNo },
-      { key: 'date', header: 'Date', mono: true, editable: true, type: 'date', getValue: (r) => r.date },
+      { key: 'refNo', header: t('रेफ #', 'Ref #'), mono: true, editable: true, getValue: (r) => r.refNo },
+      { key: 'date', header: t('मिति', 'Date'), mono: true, editable: true, type: 'date', getValue: (r) => r.date },
       {
         key: 'category',
-        header: 'Category',
+        header: t('श्रेणी', 'Category'),
         editable: true,
         type: 'select',
         options: EXPENSE_CATEGORIES,
@@ -72,14 +74,14 @@ export function ExpensesSheet({
       },
       {
         key: 'description',
-        header: 'Description',
+        header: t('विवरण', 'Description'),
         editable: true,
         getValue: (r) => r.description,
-        summary: (rows) => `${rows.length} entries`,
+        summary: (rows) => `${rows.length} ${t('प्रविष्टि', 'entries')}`,
       },
       {
         key: 'amount',
-        header: 'Amount',
+        header: t('रकम', 'Amount'),
         mono: true,
         align: 'right',
         editable: true,
@@ -90,14 +92,14 @@ export function ExpensesSheet({
       },
       {
         key: 'paymentMethod',
-        header: 'Payment Method',
+        header: t('भुक्तानी माध्यम', 'Payment Method'),
         editable: true,
         type: 'select',
         options: EXPENSE_PAYMENT_METHODS,
         getValue: (r) => r.paymentMethod,
       },
     ],
-    [currency]
+    [currency, t]
   );
 
   const openAdd = () => {
@@ -125,16 +127,16 @@ export function ExpensesSheet({
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-white">
-      <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <div className="relative">
+      <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+          <div className="relative flex-1 min-w-[160px] max-w-xs">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search ref, description..."
-              className="pl-8 pr-3 py-1.5 w-56 text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
+              placeholder={t('रेफ वा विवरण खोज्नुहोस्...', 'Search ref, description...')}
+              className="pl-8 pr-3 py-1.5 w-full text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
             />
           </div>
           <select
@@ -142,7 +144,7 @@ export function ExpensesSheet({
             onChange={(e) => setCatFilter(e.target.value as 'all' | ExpenseCategory)}
             className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md outline-none focus:border-[#107c41]"
           >
-            <option value="all">All Categories</option>
+            <option value="all">{t('सबै श्रेणी', 'All Categories')}</option>
             {EXPENSE_CATEGORIES.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -150,7 +152,7 @@ export function ExpensesSheet({
             ))}
           </select>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() =>
@@ -169,10 +171,10 @@ export function ExpensesSheet({
           <button
             type="button"
             onClick={openAdd}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
-            Log Expense
+            {t('खर्च थप्नुहोस्', 'Log Expense')}
           </button>
         </div>
       </div>
@@ -193,15 +195,18 @@ export function ExpensesSheet({
           onDeleteExpense(row);
         }}
         onActiveCellChange={onActiveCellChange}
-        emptyTitle="No operating expenses logged"
-        emptyDescription="Record rent, utilities, payroll, and shop supplies so Net Profit is calculated accurately on your Summary sheet."
+        emptyTitle={t('कुनै सञ्चालन खर्च रेकर्ड छैन', 'No operating expenses logged')}
+        emptyDescription={t(
+          'भाडा, बत्ती, तलब र पसल खर्च रेकर्ड गर्नुहोस् ताकि खुद नाफा सही देखियोस्।',
+          'Record rent, utilities, payroll, and shop supplies so Net Profit is calculated accurately on your Summary sheet.'
+        )}
         emptyAction={
           <button
             type="button"
             onClick={openAdd}
             className="px-4 py-2 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
           >
-            Log First Expense
+            {t('पहिलो खर्च थप्नुहोस्', 'Log First Expense')}
           </button>
         }
       />
@@ -210,14 +215,16 @@ export function ExpensesSheet({
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md shadow-xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Log Operating Expense</h2>
+              <h2 className="text-sm font-semibold text-slate-900">
+                {t('सञ्चालन खर्च थप्नुहोस्', 'Log Operating Expense')}
+              </h2>
               <button type="button" onClick={() => setShowAdd(false)} className="p-1 text-slate-400 hover:text-slate-700">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={submitAdd} className="p-5 grid grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Ref #</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('रेफ #', 'Ref #')}</label>
                 <input
                   type="text"
                   required
@@ -227,7 +234,7 @@ export function ExpensesSheet({
                 />
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Date</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('मिति', 'Date')}</label>
                 <input
                   type="date"
                   required
@@ -237,7 +244,7 @@ export function ExpensesSheet({
                 />
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Category</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('श्रेणी', 'Category')}</label>
                 <select
                   value={form.category}
                   onChange={(e) => setForm({ ...form, category: e.target.value as ExpenseCategory })}
@@ -251,7 +258,7 @@ export function ExpensesSheet({
                 </select>
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Amount</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('रकम', 'Amount')}</label>
                 <input
                   type="number"
                   step="any"
@@ -263,19 +270,19 @@ export function ExpensesSheet({
                 />
               </div>
               <div className="col-span-2">
-                <label className="block font-medium text-slate-700 mb-1">Description</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('विवरण', 'Description')}</label>
                 <input
                   type="text"
                   required
                   maxLength={200}
-                  placeholder="Monthly store rent, electricity, bags..."
+                  placeholder={t('मासिक भाडा, बिजुली, झोला...', 'Monthly store rent, electricity, bags...')}
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
                 />
               </div>
               <div className="col-span-2">
-                <label className="block font-medium text-slate-700 mb-1">Payment Method</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('भुक्तानी माध्यम', 'Payment Method')}</label>
                 <select
                   value={form.paymentMethod}
                   onChange={(e) => setForm({ ...form, paymentMethod: e.target.value as ExpensePaymentMethod })}
@@ -290,14 +297,14 @@ export function ExpensesSheet({
               </div>
               <div className="col-span-2 pt-2 flex items-center justify-end gap-2">
                 <button type="button" onClick={() => setShowAdd(false)} className="px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-md">
-                  Cancel
+                  {t('रद्द', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
                   className="px-4 py-2 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-60 rounded-md"
                 >
-                  {saving ? 'Saving...' : 'Save Expense'}
+                  {saving ? t('सुरक्षित हुँदै...', 'Saving...') : t('खर्च सेभ गर्नुहोस्', 'Save Expense')}
                 </button>
               </div>
             </form>

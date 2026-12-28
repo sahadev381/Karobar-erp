@@ -189,6 +189,8 @@ export interface OnlineOrder {
   items: OnlineOrderItem[];
   subtotal: number;
   deliveryFee: number;
+  discount?: number;
+  couponCode?: string;
   total: number;
   linkedSaleId?: string;
   createdAt?: Timestamp | null;
@@ -386,4 +388,68 @@ export function getShareableStorefrontUrl(slug: string): string {
   url.hash = '';
   url.searchParams.set('shop', slug);
   return url.toString();
+}
+
+export interface OrderTrackingInfo {
+  id: string;
+  ownerId: string;
+  orderNo: string;
+  phoneLast4: string;
+  status: OnlineOrderStatus;
+  dateAd: string;
+  dateBs: string;
+  deliveryArea: string;
+  paymentMethod: OnlineOrderPaymentMethod;
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  itemCount: number;
+  itemsSummary: string[];
+  linkedSaleId?: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export function normalizePhoneLast4(rawPhone: string): string {
+  const digits = String(rawPhone || '').replace(/[^\d]/g, '');
+  return digits.slice(-4);
+}
+
+export function makeTrackingId(rawOrderNo: string, rawPhone: string): string {
+  const cleanOrder = String(rawOrderNo || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]+/g, '');
+  const last4 = normalizePhoneLast4(rawPhone);
+  if (!cleanOrder || last4.length !== 4) return '';
+  return `${cleanOrder}_${last4}`;
+}
+
+export type CouponType = 'percent' | 'fixed';
+
+export interface StorefrontCoupon {
+  id: string;
+  ownerId: string;
+  code: string;
+  type: CouponType;
+  value: number;
+  minOrder: number;
+  active: boolean;
+  expiresAt: string;
+  updatedAt?: Timestamp | null;
+}
+
+export function normalizeCouponCode(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]+/g, '')
+    .slice(0, 24);
+}
+
+export function computeCouponDiscount(coupon: StorefrontCoupon, subtotal: number): number {
+  if (!coupon.active || subtotal <= 0) return 0;
+  if (subtotal < coupon.minOrder) return 0;
+  const raw = coupon.type === 'percent' ? (subtotal * coupon.value) / 100 : coupon.value;
+  return Math.max(0, Math.min(subtotal, Math.round(raw * 100) / 100));
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw, WifiOff, CloudUpload } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 interface OfflineIndicatorProps {
   pendingCount?: number;
@@ -12,6 +13,7 @@ export function OfflineIndicator({
   syncing = false,
   onSyncNow,
 }: OfflineIndicatorProps) {
+  const { t } = useLanguage();
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -37,8 +39,10 @@ export function OfflineIndicator({
       >
         <WifiOff className="w-3.5 h-3.5 shrink-0" />
         <span>
-          अफलाइन मोड
-          {pendingCount > 0 ? ` · ${pendingCount} बिल सिंक बाँकी` : ' — बिल लोकलमा सेभ हुन्छ'}
+          {t('अफलाइन मोड', 'Offline Mode')}
+          {pendingCount > 0
+            ? ` · ${t(`${pendingCount} बिल सिंक बाँकी`, `${pendingCount} bill(s) pending sync`)}`
+            : ` — ${t('बिल लोकलमा सेभ हुन्छ', 'Bills save locally')}`}
         </span>
       </div>
     );
@@ -56,8 +60,8 @@ export function OfflineIndicator({
       )}
       <span className="tabular-nums">
         {syncing
-          ? `अफलाइन बिल सिंक हुँदैछ (${pendingCount})...`
-          : `${pendingCount} अफलाइन बिल सिंक बाँकी`}
+          ? t(`अफलाइन बिल सिंक हुँदैछ (${pendingCount})...`, `Syncing offline bills (${pendingCount})...`)
+          : t(`${pendingCount} अफलाइन बिल सिंक बाँकी`, `${pendingCount} offline bill(s) pending sync`)}
       </span>
       {!syncing && onSyncNow && (
         <button
@@ -65,7 +69,7 @@ export function OfflineIndicator({
           onClick={onSyncNow}
           className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition-colors"
         >
-          सिंक
+          {t('सिंक', 'Sync')}
         </button>
       )}
     </div>

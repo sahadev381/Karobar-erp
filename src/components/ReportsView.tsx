@@ -24,7 +24,7 @@ import {
 } from '../types/erp';
 import { getFiscalYearAdRange, getNepaliFiscalYear } from '../lib/nepaliDate';
 import { exportSheetFile } from '../lib/excelIO';
-import { buildSupplierWhatsAppHref } from '../lib/whatsapp';
+import { buildSupplierWhatsAppHref, buildUdhaaroReminderWhatsAppHref } from '../lib/whatsapp';
 import {
   computeCustomerSales,
   computeExpenseBreakdown,
@@ -115,7 +115,7 @@ export function ReportsView({
   tdsEntries = [],
   taxPayments = [],
 }: ReportsViewProps) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const today = todayIso();
   const currentFy = getNepaliFiscalYear(today) || '2083/84';
   const fyRange = getFiscalYearAdRange(currentFy);
@@ -1395,18 +1395,41 @@ export function ReportsView({
           {tab === 'aging' && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                {Object.entries(arBuckets).map(([bucket, amt]) => (
-                  <div key={bucket} className="bg-white border border-slate-200 rounded-lg px-4 py-3">
-                    <p className="text-[11px] text-slate-500 font-medium">AR · {bucket}</p>
-                    <p
-                      className={`text-base font-mono font-bold mt-0.5 tabular-nums ${
-                        bucket === '60+ days' && amt > 0 ? 'text-red-700' : 'text-slate-900'
+                {Object.entries(arBuckets).map(([bucket, amt]) => {
+                  const isSevere = bucket === '60+ days' && amt > 0;
+                  const isWarn = bucket === '31–60 days' && amt > 0;
+                  const bucketLabel =
+                    bucket === '0–7 days'
+                      ? t('०–७ दिन', '0–7 days')
+                      : bucket === '8–30 days'
+                        ? t('८–३० दिन', '8–30 days')
+                        : bucket === '31–60 days'
+                          ? t('३१–६० दिन', '31–60 days')
+                          : t('६०+ दिन', '60+ days');
+                  return (
+                    <div
+                      key={bucket}
+                      className={`border rounded-lg px-4 py-3 ${
+                        isSevere
+                          ? 'bg-red-50/70 border-red-200'
+                          : isWarn
+                            ? 'bg-amber-50/70 border-amber-200'
+                            : 'bg-white border-slate-200'
                       }`}
                     >
-                      {formatMoney(amt, currency)}
-                    </p>
-                  </div>
-                ))}
+                      <p className="text-[11px] text-slate-500 font-medium">
+                        {t('असुल्न बाँकी (AR)', 'AR')} · {bucketLabel}
+                      </p>
+                      <p
+                        className={`text-base font-mono font-bold mt-0.5 tabular-nums ${
+                          isSevere ? 'text-red-700' : isWarn ? 'text-amber-700' : 'text-slate-900'
+                        }`}
+                      >
+                        {formatMoney(amt, currency)}
+                      </p>
+                    </div>
+                  );
+                })}
               </div>
 
               <div className="relative max-w-xs no-print">
@@ -1415,7 +1438,7 @@ export function ReportsView({
                   type="text"
                   value={agingSearch}
                   onChange={(e) => setAgingSearch(e.target.value)}
-                  placeholder="Filter customer or supplier..."
+                  placeholder={t('ग्राहक वा आपूर्तिकर्ता खोज्नुहोस्...', 'Filter customer or supplier...')}
                   className="w-full pl-7 pr-2.5 py-1.5 text-xs border border-slate-200 rounded bg-white"
                 />
               </div>
@@ -1423,7 +1446,9 @@ export function ReportsView({
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
                 <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
                   <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex justify-between text-xs font-bold text-slate-900">
-                    <span>Receivables (AR) · {filteredArAging.length}</span>
+                    <span>
+                      {t('असुल्न बाँकी (ग्राहक उधारो)', 'Receivables (AR)')} · {filteredArAging.length}
+                    </span>
                     <span className="font-mono text-amber-700">
                       {formatMoney(filteredArAging.reduce((a, r) => a + r.balanceDue, 0), currency)}
                     </span>
@@ -1432,30 +1457,97 @@ export function ReportsView({
                     <table className="w-full text-xs border-collapse">
                       <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                         <tr>
-                          <th className="px-3 py-2 text-left font-semibold">Customer</th>
-                          <th className="px-3 py-2 text-left font-semibold">Last Bill</th>
-                          <th className="px-3 py-2 text-center font-semibold">Bucket</th>
-                          <th className="px-3 py-2 text-right font-semibold">Due</th>
+                          <th className="px-3 py-2 text-left font-semibold">{t('ग्राहक', 'Customer')}</th>
+                          <th className="px-3 py-2 text-left font-semibold">{t('अन्तिम बिल', 'Last Bill')}</th>
+                          <th className="px-3 py-2 text-center font-semibold">{t('अवधि', 'Bucket')}</th>
+                          <th className="px-3 py-2 text-right font-semibold">{t('बाँकी रकम', 'Due')}</th>
+                          <th className="px-3 py-2 text-right font-semibold no-print">{t('स्मरण', 'Remind')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200">
                         {filteredArAging.length === 0 ? (
                           <tr>
-                            <td colSpan={4} className="px-4 py-6 text-center text-slate-400">
-                              No open customer receivables.
+                            <td colSpan={5} className="px-4 py-6 text-center text-slate-400">
+                              {t('असुल्न बाँकी ग्राहक उधारो छैन।', 'No open customer receivables.')}
                             </td>
                           </tr>
                         ) : (
-                          filteredArAging.map((r) => (
-                            <tr key={r.name} className="hover:bg-slate-50">
-                              <td className="px-3 py-2 font-medium text-slate-900">{r.name}</td>
-                              <td className="px-3 py-2 font-mono text-slate-500">{r.lastDate}</td>
-                              <td className="px-3 py-2 text-center font-mono text-[11px]">{r.bucket}</td>
-                              <td className="px-3 py-2 text-right font-mono font-semibold text-amber-700">
-                                {formatMoney(r.balanceDue, currency)}
-                              </td>
-                            </tr>
-                          ))
+                          filteredArAging.map((r) => {
+                            const isSevere = r.bucket === '60+ days';
+                            const isWarn = r.bucket === '31–60 days';
+                            const bucketLabel =
+                              r.bucket === '0–7 days'
+                                ? t('०–७ दिन', '0–7d')
+                                : r.bucket === '8–30 days'
+                                  ? t('८–३० दिन', '8–30d')
+                                  : r.bucket === '31–60 days'
+                                    ? t('३१–६० दिन', '31–60d')
+                                    : t('६०+ दिन', '60+d');
+                            const waHref = buildUdhaaroReminderWhatsAppHref({
+                              shopName,
+                              customerName: r.name,
+                              customerPhone: r.phone,
+                              balanceDue: r.balanceDue,
+                              ageDays: r.ageDays,
+                              bucket: r.bucket,
+                              lang,
+                            });
+                            return (
+                              <tr
+                                key={r.name}
+                                className={
+                                  isSevere
+                                    ? 'bg-red-50/40 hover:bg-red-50/70'
+                                    : isWarn
+                                      ? 'bg-amber-50/30 hover:bg-amber-50/60'
+                                      : 'hover:bg-slate-50'
+                                }
+                              >
+                                <td className="px-3 py-2">
+                                  <div className="font-medium text-slate-900">{r.name}</div>
+                                  {r.phone && (
+                                    <div className="text-[10px] font-mono text-slate-500">{r.phone}</div>
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 font-mono text-slate-500">
+                                  <div>{r.lastDate}</div>
+                                  {r.ageDays > 0 && (
+                                    <div className="text-[10px] text-slate-400">
+                                      {t(`${r.ageDays} दिन`, `${r.ageDays}d ago`)}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 text-center font-mono text-[11px]">
+                                  <span
+                                    className={
+                                      isSevere
+                                        ? 'text-red-700 font-bold'
+                                        : isWarn
+                                          ? 'text-amber-700 font-semibold'
+                                          : 'text-slate-600'
+                                    }
+                                  >
+                                    {bucketLabel}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-2 text-right font-mono font-semibold text-amber-700 tabular-nums">
+                                  {formatMoney(r.balanceDue, currency)}
+                                </td>
+                                <td className="px-3 py-2 text-right no-print">
+                                  <a
+                                    href={waHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title={t('व्हाट्सएपबाट भुक्तानी स्मरण पठाउनुहोस्', 'Send WhatsApp payment reminder')}
+                                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded hover:bg-emerald-100 whitespace-nowrap"
+                                  >
+                                    <MessageCircle className="w-3 h-3" />
+                                    {t('पठाउनुहोस्', 'WhatsApp')}
+                                  </a>
+                                </td>
+                              </tr>
+                            );
+                          })
                         )}
                       </tbody>
                     </table>
@@ -1464,7 +1556,9 @@ export function ReportsView({
 
                 <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
                   <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex justify-between text-xs font-bold text-slate-900">
-                    <span>Payables (AP) · {filteredApAging.length}</span>
+                    <span>
+                      {t('तिर्न बाँकी (आपूर्तिकर्ता)', 'Payables (AP)')} · {filteredApAging.length}
+                    </span>
                     <span className="font-mono text-red-700">
                       {formatMoney(filteredApAging.reduce((a, r) => a + r.balanceOwed, 0), currency)}
                     </span>
@@ -1473,30 +1567,75 @@ export function ReportsView({
                     <table className="w-full text-xs border-collapse">
                       <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                         <tr>
-                          <th className="px-3 py-2 text-left font-semibold">Supplier</th>
-                          <th className="px-3 py-2 text-left font-semibold">Last PO</th>
-                          <th className="px-3 py-2 text-center font-semibold">Bucket</th>
-                          <th className="px-3 py-2 text-right font-semibold">Owed</th>
+                          <th className="px-3 py-2 text-left font-semibold">{t('आपूर्तिकर्ता', 'Supplier')}</th>
+                          <th className="px-3 py-2 text-left font-semibold">{t('अन्तिम खरिद', 'Last PO')}</th>
+                          <th className="px-3 py-2 text-center font-semibold">{t('अवधि', 'Bucket')}</th>
+                          <th className="px-3 py-2 text-right font-semibold">{t('तिर्न बाँकी', 'Owed')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200">
                         {filteredApAging.length === 0 ? (
                           <tr>
                             <td colSpan={4} className="px-4 py-6 text-center text-slate-400">
-                              No open supplier payables.
+                              {t('तिर्न बाँकी आपूर्तिकर्ता हिसाब छैन।', 'No open supplier payables.')}
                             </td>
                           </tr>
                         ) : (
-                          filteredApAging.map((r) => (
-                            <tr key={r.name} className="hover:bg-slate-50">
-                              <td className="px-3 py-2 font-medium text-slate-900">{r.name}</td>
-                              <td className="px-3 py-2 font-mono text-slate-500">{r.lastDate}</td>
-                              <td className="px-3 py-2 text-center font-mono text-[11px]">{r.bucket}</td>
-                              <td className="px-3 py-2 text-right font-mono font-semibold text-red-700">
-                                {formatMoney(r.balanceOwed, currency)}
-                              </td>
-                            </tr>
-                          ))
+                          filteredApAging.map((r) => {
+                            const isSevere = r.bucket === '60+ days';
+                            const isWarn = r.bucket === '31–60 days';
+                            const bucketLabel =
+                              r.bucket === '0–7 days'
+                                ? t('०–७ दिन', '0–7d')
+                                : r.bucket === '8–30 days'
+                                  ? t('८–३० दिन', '8–30d')
+                                  : r.bucket === '31–60 days'
+                                    ? t('३१–६० दिन', '31–60d')
+                                    : t('६०+ दिन', '60+d');
+                            return (
+                              <tr
+                                key={r.name}
+                                className={
+                                  isSevere
+                                    ? 'bg-red-50/40 hover:bg-red-50/70'
+                                    : isWarn
+                                      ? 'bg-amber-50/30 hover:bg-amber-50/60'
+                                      : 'hover:bg-slate-50'
+                                }
+                              >
+                                <td className="px-3 py-2">
+                                  <div className="font-medium text-slate-900">{r.name}</div>
+                                  {r.phone && (
+                                    <div className="text-[10px] font-mono text-slate-500">{r.phone}</div>
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 font-mono text-slate-500">
+                                  <div>{r.lastDate}</div>
+                                  {r.ageDays > 0 && (
+                                    <div className="text-[10px] text-slate-400">
+                                      {t(`${r.ageDays} दिन`, `${r.ageDays}d ago`)}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 text-center font-mono text-[11px]">
+                                  <span
+                                    className={
+                                      isSevere
+                                        ? 'text-red-700 font-bold'
+                                        : isWarn
+                                          ? 'text-amber-700 font-semibold'
+                                          : 'text-slate-600'
+                                    }
+                                  >
+                                    {bucketLabel}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-2 text-right font-mono font-semibold text-red-700 tabular-nums">
+                                  {formatMoney(r.balanceOwed, currency)}
+                                </td>
+                              </tr>
+                            );
+                          })
                         )}
                       </tbody>
                     </table>

@@ -21,6 +21,7 @@ import {
   StorefrontFontStyle,
   StorefrontThemePreset,
 } from '../types/storefront';
+import { useLanguage } from '../context/LanguageContext';
 
 interface StorefrontBlockRendererProps {
   shopName: string;
@@ -77,6 +78,7 @@ export function StorefrontBlockRenderer({
   onToggleBlockVisible,
   onDeleteBlock,
 }: StorefrontBlockRendererProps) {
+  const { t } = useLanguage();
   const isBoutique = themePreset === 'boutique';
   const isMarket = themePreset === 'market';
 
@@ -476,7 +478,7 @@ export function StorefrontBlockRenderer({
                         if (!builderMode) e.stopPropagation();
                       }}
                       onChange={(e) => onSearchChange?.(e.target.value)}
-                      placeholder="Search products..."
+                      placeholder={t('सामान खोज्नुहोस्...', 'Search products...')}
                       className="w-full pl-8 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-md focus:border-slate-400 outline-none"
                     />
                   </div>
@@ -486,11 +488,19 @@ export function StorefrontBlockRenderer({
               {displayItems.length === 0 ? (
                 <div className={`border border-dashed border-slate-300 rounded-lg p-10 text-center ${surfaceBg}`}>
                   <Package className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                  <p className="text-sm font-medium text-slate-700">No products to show</p>
+                  <p className="text-sm font-medium text-slate-700">
+                    {t('कुनै सामान फेला परेन', 'No products to show')}
+                  </p>
                   <p className="text-xs text-slate-500 mt-1">
                     {searchQuery || selectedCategory !== 'All'
-                      ? 'Try clearing your search or choosing another category.'
-                      : 'Add products in Inventory or unhide items from the Catalog button.'}
+                      ? t(
+                          'खोजी सफा गर्नुहोस् वा अर्को श्रेणी छान्नुहोस्।',
+                          'Try clearing your search or choosing another category.'
+                        )
+                      : t(
+                          'स्टकमा सामान थप्नुहोस् वा क्याटलगबाट देखाउनुहोस्।',
+                          'Add products in Inventory or unhide items from the Catalog button.'
+                        )}
                   </p>
                 </div>
               ) : (
@@ -552,7 +562,7 @@ export function StorefrontBlockRenderer({
                               item.inStock ? 'text-emerald-700' : 'text-rose-600'
                             }`}
                           >
-                            {item.inStock ? 'In Stock' : 'Out of Stock'}
+                            {item.inStock ? t('उपलब्ध', 'In Stock') : t('सकियो', 'Out of Stock')}
                           </span>
                           <button
                             type="button"
@@ -564,7 +574,7 @@ export function StorefrontBlockRenderer({
                             }}
                             className="px-2.5 py-1.5 text-[11px] font-semibold rounded border border-slate-200 text-slate-800 hover:bg-slate-900 hover:text-white hover:border-slate-900 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
                           >
-                            Add to Bag
+                            {t('झोलामा', 'Add to Bag')}
                           </button>
                         </div>
                       </div>
@@ -657,7 +667,7 @@ export function StorefrontBlockRenderer({
               </div>
               <div className="max-w-6xl mx-auto px-5 py-3 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                 <span>© {new Date().getFullYear()} {shopName}</span>
-                <span>Online Catalog</span>
+                <span>{t('अनलाइन क्याटलग', 'Online Catalog')}</span>
               </div>
             </footer>
           );

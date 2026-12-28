@@ -37,14 +37,16 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
           <div className="max-w-lg w-full bg-white border border-slate-200 rounded-lg p-6">
-            <h1 className="text-lg font-semibold text-slate-900">Something interrupted your workbook</h1>
+            <h1 className="text-lg font-semibold text-slate-900">
+              वर्कबुकमा समस्या आयो / Something interrupted your workbook
+            </h1>
             <p className="mt-2 text-sm text-slate-600 leading-relaxed">{this.state.message}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
               className="mt-5 px-4 py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-md transition-colors"
             >
-              Reload Workbook
+              पुनः लोड गर्नुहोस् / Reload Workbook
             </button>
           </div>
         </div>

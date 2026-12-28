@@ -3,6 +3,7 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth, signOutUser } from './lib/firebase';
 import {
   AccountInput,
+  AuditLogInput,
   ChallanInput,
   ChequeInput,
   CustomerDepositInput,
@@ -23,9 +24,13 @@ import {
   TaxPaymentInput,
   TdsEntryInput,
   applyCustomerDeposit,
+  batchImportCustomers,
   batchImportExpenses,
   batchImportProducts,
+  batchImportPurchases,
   batchImportSales,
+  batchImportSuppliers,
+  createAuditLog,
   createAccount,
   createChallan,
   createCheque,
@@ -95,7 +100,13 @@ import {
 } from './lib/erpService';
 import { exportFullWorkbook } from './lib/excelIO';
 import {
+  buildWorkbookBackupPayload,
+  downloadWorkbookBackupJson,
+  restoreWorkbookBackupToFirestore,
+} from './lib/workbookBackup';
+import {
   Account,
+  AuditLog,
   BillTemplate,
   Cheque,
   ChequeStatus,
@@ -193,6 +204,8 @@ import { ExcelImportModal } from './components/ExcelImportModal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { OpsAlertItem } from './components/OpsAlertsBell';
 import { SettingsModal } from './components/SettingsModal';
+import { AuditLogModal } from './components/AuditLogModal';
+import { RolePinModal } from './components/RolePinModal';
 import { RestockRemindersModal } from './components/RestockRemindersModal';
 import { SmsRemindersModal } from './components/SmsRemindersModal';
 import { SaasAdminPanel } from './components/SaasAdminPanel';
@@ -277,6 +290,7 @@ function RetailErpApp() {
   const [payrollRuns, setPayrollRuns] = useState<PayrollRun[]>([]);
   const [tdsEntries, setTdsEntries] = useState<TdsEntry[]>([]);
   const [taxPayments, setTaxPayments] = useState<TaxPayment[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [scratchCells, setScratchCells] = useState<ScratchCell[]>([]);
   const [billTemplate, setBillTemplate] = useState<BillTemplate>(() => createDefaultBillTemplate());
@@ -285,12 +299,14 @@ function RetailErpApp() {
 
   const [prefs, setPrefs] = useState<ShopPrefs>(loadPrefs);
   const [activeRole, setActiveRole] = useState<StaffRole>(loadActiveRole);
+  const [pendingRoleUnlock, setPendingRoleUnlock] = useState<StaffRole | null>(null);
   const [activeSheet, setActiveSheet] = useState<SheetId>('dashboard');
   const [activeCell, setActiveCell] = useState<ActiveCellInfo | null>(null);
 
   const [showImport, setShowImport] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showAuditLog, setShowAuditLog] = useState(false);
   const [showNewSale, setShowNewSale] = useState(false);
   const [paymentModal, setPaymentModal] = useState<{
     type: PaymentDirection;
@@ -367,6 +383,7 @@ function RetailErpApp() {
       setPayrollRuns(data.payrollRuns);
       setTdsEntries(data.tdsEntries);
       setTaxPayments(data.taxPayments);
+      setAuditLogs(data.auditLogs);
       setStaff(data.staff);
       setScratchCells(data.scratchCells);
       setBillTemplate(savedBill);
@@ -427,6 +444,7 @@ function RetailErpApp() {
       setPayrollRuns([]);
       setTdsEntries([]);
       setTaxPayments([]);
+      setAuditLogs([]);
       setStaff([]);
       setScratchCells([]);
       setStorefrontDraft(null);
@@ -625,7 +643,21 @@ function RetailErpApp() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [user]);
 
-  const handleChangeRole = (nextRole: StaffRole) => {
+  const logAudit = useCallback(
+    (input: Omit<AuditLogInput, 'actorRole'>) => {
+      if (!user) return;
+      createAuditLog(user.uid, { ...input, actorRole: activeRole })
+        .then((entry) => {
+          setAuditLogs((prev) => [entry, ...prev].slice(0, 200));
+        })
+        .catch(() => {
+          // Never block primary counter/ledger actions if an audit append fails
+        });
+    },
+    [user, activeRole]
+  );
+
+  const applyRoleSwitch = (nextRole: StaffRole) => {
     setActiveRole(nextRole);
     try {
       localStorage.setItem(ROLE_KEY, nextRole);
@@ -637,6 +669,18 @@ function RetailErpApp() {
       setActiveSheet(allowed[0]);
     }
     notify(`Switched workspace view to ${nextRole}.`);
+  };
+
+  const handleChangeRole = (nextRole: StaffRole) => {
+    const needsPin =
+      Boolean(prefs.rolePinHash) &&
+      (nextRole === 'Owner' || nextRole === 'Manager') &&
+      (activeRole === 'Cashier' || activeRole === 'Stock Keeper');
+    if (needsPin) {
+      setPendingRoleUnlock(nextRole);
+      return;
+    }
+    applyRoleSwitch(nextRole);
   };
 
   const metrics = useMemo(
@@ -1074,8 +1118,18 @@ function RetailErpApp() {
     const linked = products.find((p) => p.id === sale.productId);
     await updateSaleStatus(uid, sale, status, paymentMethod, linked?.stockQty);
     setSales((prev) => prev.map((s) => (s.id === sale.id ? { ...s, status, paymentMethod } : s)));
-    if (status === 'Voided' && sale.status !== 'Voided' && linked) {
-      setProducts((prev) => prev.map((p) => (p.id === linked.id ? { ...p, stockQty: linked.stockQty + sale.qty } : p)));
+    if (status === 'Voided' && sale.status !== 'Voided') {
+      if (linked) {
+        setProducts((prev) => prev.map((p) => (p.id === linked.id ? { ...p, stockQty: linked.stockQty + sale.qty } : p)));
+      }
+      logAudit({
+        action: 'VOID_SALE',
+        entityType: 'Sale',
+        refNo: sale.invoiceNo,
+        summary: `Voided ${sale.productName} (qty ${sale.qty}) for ${sale.customerName}`,
+        amount: sale.totalAmount,
+        date: todayIso(),
+      });
     }
     notify(`Updated ${sale.invoiceNo} → ${status}.`);
   };
@@ -1083,6 +1137,14 @@ function RetailErpApp() {
   const handleDeleteSale = async (sale: Sale) => {
     await deleteSale(uid, sale.id);
     setSales((prev) => prev.filter((s) => s.id !== sale.id));
+    logAudit({
+      action: 'DELETE_RECORD',
+      entityType: 'Sale',
+      refNo: sale.invoiceNo,
+      summary: `Deleted sale line ${sale.productName} (${sale.customerName})`,
+      amount: sale.totalAmount,
+      date: todayIso(),
+    });
     notify(`Deleted line from ${sale.invoiceNo}.`);
   };
 
@@ -1564,6 +1626,8 @@ function RetailErpApp() {
         />
       ) : activeSheet === 'dashboard' ? (
         <DashboardView
+          shopName={shopName}
+          ownerWhatsapp={prefs.ownerWhatsapp}
           currency={currency}
           products={products}
           sales={sales}
@@ -1571,6 +1635,7 @@ function RetailErpApp() {
           expenses={expenses}
           customers={customers}
           suppliers={suppliers}
+          auditLogs={auditLogs}
           sampleSeeded={profile?.sampleSeeded ?? false}
           seeding={seeding}
           restockDueCount={restockDueCount}
@@ -1581,6 +1646,7 @@ function RetailErpApp() {
           dueRecurringCount={dueRecurringCount}
           onOpenRestockReminders={() => setShowRestockReminders(true)}
           onOpenSmsReminders={() => setShowSmsReminders(true)}
+          onOpenAuditLog={() => setShowAuditLog(true)}
           onSeedSample={handleSeedSample}
           onNavigate={setActiveSheet}
           onOpenNewSale={() => setShowNewSale(true)}
@@ -1644,8 +1710,17 @@ function RetailErpApp() {
             notify(`Logged TDS ${entry.refNo}.`);
           }}
           onDeleteTdsEntry={async (id) => {
+            const target = tdsEntries.find((e) => e.id === id);
             await deleteTdsEntry(uid, id);
             setTdsEntries((prev) => prev.filter((e) => e.id !== id));
+            logAudit({
+              action: 'DELETE_RECORD',
+              entityType: 'TDS Entry',
+              refNo: target?.refNo || id,
+              summary: `Deleted TDS entry ${target?.refNo || ''}`.trim(),
+              amount: target?.tdsAmount ?? 0,
+              date: todayIso(),
+            });
             notify('Deleted TDS entry.');
           }}
           onCreateTaxPayment={async (input: TaxPaymentInput) => {
@@ -1654,8 +1729,17 @@ function RetailErpApp() {
             notify(`Recorded ${p.kind} payment ${p.voucherNo}.`);
           }}
           onDeleteTaxPayment={async (id) => {
+            const target = taxPayments.find((p) => p.id === id);
             await deleteTaxPayment(uid, id);
             setTaxPayments((prev) => prev.filter((p) => p.id !== id));
+            logAudit({
+              action: 'DELETE_RECORD',
+              entityType: 'Tax Payment',
+              refNo: target?.voucherNo || id,
+              summary: `Deleted ${target?.kind || 'tax'} payment log`,
+              amount: target?.amount ?? 0,
+              date: todayIso(),
+            });
             notify('Deleted tax payment log.');
           }}
           onOpenBillDesigner={() => setActiveSheet('bill-designer')}
@@ -1677,6 +1761,15 @@ function RetailErpApp() {
           nextInvoiceNo={nextInvoiceNo}
           onCreateMultiSale={handleCreateMultiSale}
           onQuickAddCustomer={handleQuickAddCustomer}
+          loyaltyEnabled={prefs.loyaltyEnabled ?? true}
+          loyaltyEarnPerAmount={prefs.loyaltyEarnPerAmount ?? 100}
+          loyaltyPointValue={prefs.loyaltyPointValue ?? 1}
+          onUpdateCustomerLoyalty={async (customerId, nextPoints) => {
+            await updateCustomer(uid, customerId, { loyaltyPoints: nextPoints });
+            setCustomers((prev) =>
+              prev.map((c) => (c.id === customerId ? { ...c, loyaltyPoints: nextPoints } : c))
+            );
+          }}
         />
       ) : activeSheet === 'inventory' ? (
         <InventorySheet
@@ -1695,11 +1788,28 @@ function RetailErpApp() {
             setProducts((prev) =>
               prev.map((p) => (p.id === input.product.id ? { ...p, stockQty: res.nextStock } : p))
             );
+            logAudit({
+              action: 'STOCK_ADJUST',
+              entityType: 'Stock',
+              refNo: res.adjustment.refNo,
+              summary: `${res.adjustment.reason}: ${input.product.name} (${res.adjustment.direction === 'out' ? '-' : '+'}${res.adjustment.qty} ${res.adjustment.unit})`,
+              amount: Math.abs(res.adjustment.qty * input.product.costPrice),
+              date: res.adjustment.date || todayIso(),
+            });
             notify(`Logged stock adjustment ${res.adjustment.refNo}.`);
           }}
           onDeleteStockAdjustment={async (id) => {
+            const target = stockAdjustments.find((a) => a.id === id);
             await deleteStockAdjustment(uid, id);
             setStockAdjustments((prev) => prev.filter((a) => a.id !== id));
+            logAudit({
+              action: 'DELETE_RECORD',
+              entityType: 'Stock Adjustment',
+              refNo: target?.refNo || id,
+              summary: `Deleted stock adjustment log ${target?.refNo || ''}`.trim(),
+              amount: 0,
+              date: todayIso(),
+            });
             notify('Deleted stock adjustment log.');
           }}
           onActiveCellChange={setActiveCell}
@@ -1838,6 +1948,14 @@ function RetailErpApp() {
           onDeleteExpense={async (exp) => {
             await deleteExpense(uid, exp.id);
             setExpenses((prev) => prev.filter((e) => e.id !== exp.id));
+            logAudit({
+              action: 'DELETE_RECORD',
+              entityType: 'Expense',
+              refNo: exp.refNo,
+              summary: `Deleted expense ${exp.category}: ${exp.description}`,
+              amount: exp.amount,
+              date: todayIso(),
+            });
             notify(`Deleted expense ${exp.refNo}.`);
           }}
           onActiveCellChange={setActiveCell}
@@ -1899,6 +2017,14 @@ function RetailErpApp() {
           onDeletePayment={async (p) => {
             await deletePayment(uid, p.id);
             setPayments((prev) => prev.filter((x) => x.id !== p.id));
+            logAudit({
+              action: 'DELETE_RECORD',
+              entityType: 'Payment',
+              refNo: p.refNo,
+              summary: `Deleted ${p.type} payment for ${p.partyName}`,
+              amount: p.amount,
+              date: todayIso(),
+            });
             notify(`Deleted payment ${p.refNo}.`);
           }}
         />
@@ -1979,11 +2105,28 @@ function RetailErpApp() {
           onCreateJournal={async (input: JournalEntryInput) => {
             const j = await createJournalEntry(uid, input);
             setJournals((prev) => [j, ...prev]);
+            logAudit({
+              action: 'JOURNAL_POST',
+              entityType: 'Journal',
+              refNo: j.voucherNo,
+              summary: `Posted journal: ${j.narration}`,
+              amount: j.totalDebit,
+              date: j.date || todayIso(),
+            });
             notify(`Posted journal ${j.voucherNo}.`);
           }}
           onDeleteJournal={async (id) => {
+            const target = journals.find((j) => j.id === id);
             await deleteJournalEntry(uid, id);
             setJournals((prev) => prev.filter((j) => j.id !== id));
+            logAudit({
+              action: 'DELETE_RECORD',
+              entityType: 'Journal',
+              refNo: target?.voucherNo || id,
+              summary: `Deleted journal voucher ${target?.voucherNo || ''}`.trim(),
+              amount: target?.totalDebit ?? 0,
+              date: todayIso(),
+            });
             notify('Deleted journal voucher.');
           }}
           onNotify={notify}
@@ -2039,7 +2182,8 @@ function RetailErpApp() {
           onOpenBuilder={() => setActiveSheet('storefront')}
           onUpdateStatus={async (orderId: string, status: OnlineOrderStatus) => {
             if (!storefrontDraft?.slug) return;
-            await updateOnlineOrderStatus(storefrontDraft.slug, orderId, status);
+            const snap = onlineOrders.find((o) => o.id === orderId);
+            await updateOnlineOrderStatus(storefrontDraft.slug, orderId, status, undefined, snap);
             notify(`Order marked ${status}.`);
           }}
           onConvertToSale={async (order: OnlineOrder) => {
@@ -2078,12 +2222,13 @@ function RetailErpApp() {
               paidAmount: order.paymentMethod === 'COD' ? 0 : order.total,
             };
             await handleCreateMultiSale(header, lines, { linkedCustomer });
-            await updateOnlineOrderStatus(storefrontDraft.slug, order.id, 'Confirmed', invoiceNo);
+            await updateOnlineOrderStatus(storefrontDraft.slug, order.id, 'Confirmed', invoiceNo, order);
             notify(`Converted ${order.orderNo} → Sale Bill ${invoiceNo}.`);
           }}
           onDeleteOrder={async (orderId: string) => {
             if (!storefrontDraft?.slug) return;
-            await deleteOnlineOrder(storefrontDraft.slug, orderId);
+            const snap = onlineOrders.find((o) => o.id === orderId);
+            await deleteOnlineOrder(storefrontDraft.slug, orderId, snap?.orderNo, snap?.customerPhone);
             notify('Online order removed.');
           }}
         />
@@ -2138,16 +2283,43 @@ function RetailErpApp() {
                 )
               );
             }
+            if (run.status === 'Paid') {
+              logAudit({
+                action: 'PAYROLL_PAID',
+                entityType: 'Payroll',
+                refNo: run.runNo,
+                summary: `Paid payroll run ${run.periodBs} (${run.items.length} staff)`,
+                amount: run.totalNet,
+                date: todayIso(),
+              });
+            }
             notify(`Saved payroll run ${run.runNo}.`);
           }}
           onMarkPayrollPaid={async (run) => {
             await updatePayrollRunStatus(uid, run.id, 'Paid');
             setPayrollRuns((prev) => prev.map((r) => (r.id === run.id ? { ...r, status: 'Paid' } : r)));
+            logAudit({
+              action: 'PAYROLL_PAID',
+              entityType: 'Payroll',
+              refNo: run.runNo,
+              summary: `Marked payroll paid (${run.periodBs}, ${run.items.length} staff)`,
+              amount: run.totalNet,
+              date: todayIso(),
+            });
             notify(`Marked payroll ${run.runNo} as Paid.`);
           }}
           onDeletePayrollRun={async (id) => {
+            const target = payrollRuns.find((r) => r.id === id);
             await deletePayrollRun(uid, id);
             setPayrollRuns((prev) => prev.filter((r) => r.id !== id));
+            logAudit({
+              action: 'DELETE_RECORD',
+              entityType: 'Payroll',
+              refNo: target?.runNo || id,
+              summary: `Deleted payroll run ${target?.runNo || ''}`.trim(),
+              amount: target?.totalNet ?? 0,
+              date: todayIso(),
+            });
             notify('Deleted payroll run.');
           }}
         />
@@ -2222,19 +2394,85 @@ function RetailErpApp() {
             const added = await batchImportProducts(uid, rows);
             setProducts((prev) => [...prev, ...added].sort((a, b) => a.sku.localeCompare(b.sku)));
             setActiveSheet('inventory');
+            logAudit({
+              action: 'BULK_IMPORT',
+              entityType: 'Inventory',
+              refNo: `${added.length} rows`,
+              summary: `Bulk imported ${added.length} inventory SKUs`,
+              amount: 0,
+              date: todayIso(),
+            });
             notify(`Imported ${added.length} inventory SKUs.`);
           }}
           onImportSales={async (rows) => {
             const added = await batchImportSales(uid, rows);
             setSales((prev) => [...added, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
             setActiveSheet('sales');
+            logAudit({
+              action: 'BULK_IMPORT',
+              entityType: 'Sales',
+              refNo: `${added.length} rows`,
+              summary: `Bulk imported ${added.length} sales rows`,
+              amount: added.reduce((a, s) => a + s.totalAmount, 0),
+              date: todayIso(),
+            });
             notify(`Imported ${added.length} sales rows.`);
           }}
           onImportExpenses={async (rows) => {
             const added = await batchImportExpenses(uid, rows);
             setExpenses((prev) => [...added, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
             setActiveSheet('expenses');
+            logAudit({
+              action: 'BULK_IMPORT',
+              entityType: 'Expenses',
+              refNo: `${added.length} rows`,
+              summary: `Bulk imported ${added.length} expense rows`,
+              amount: added.reduce((a, e) => a + e.amount, 0),
+              date: todayIso(),
+            });
             notify(`Imported ${added.length} expense rows.`);
+          }}
+          onImportCustomers={async (rows) => {
+            const added = await batchImportCustomers(uid, rows);
+            setCustomers((prev) => [...prev, ...added].sort((a, b) => a.name.localeCompare(b.name)));
+            setActiveSheet('customers');
+            logAudit({
+              action: 'BULK_IMPORT',
+              entityType: 'Customers',
+              refNo: `${added.length} rows`,
+              summary: `Bulk imported ${added.length} customers`,
+              amount: added.reduce((a, c) => a + c.balanceDue, 0),
+              date: todayIso(),
+            });
+            notify(`Imported ${added.length} customers.`);
+          }}
+          onImportSuppliers={async (rows) => {
+            const added = await batchImportSuppliers(uid, rows);
+            setSuppliers((prev) => [...prev, ...added].sort((a, b) => a.name.localeCompare(b.name)));
+            setActiveSheet('suppliers');
+            logAudit({
+              action: 'BULK_IMPORT',
+              entityType: 'Suppliers',
+              refNo: `${added.length} rows`,
+              summary: `Bulk imported ${added.length} suppliers`,
+              amount: added.reduce((a, s) => a + s.balanceOwed, 0),
+              date: todayIso(),
+            });
+            notify(`Imported ${added.length} suppliers.`);
+          }}
+          onImportPurchases={async (rows) => {
+            const added = await batchImportPurchases(uid, rows);
+            setPurchases((prev) => [...added, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
+            setActiveSheet('purchases');
+            logAudit({
+              action: 'BULK_IMPORT',
+              entityType: 'Purchases',
+              refNo: `${added.length} rows`,
+              summary: `Bulk imported ${added.length} purchase orders`,
+              amount: added.reduce((a, p) => a + p.totalCost, 0),
+              date: todayIso(),
+            });
+            notify(`Imported ${added.length} purchase rows.`);
           }}
           onClose={() => setShowImport(false)}
         />
@@ -2253,9 +2491,108 @@ function RetailErpApp() {
             } catch {
               // Ignore storage restrictions
             }
+            logAudit({
+              action: 'SETTINGS_UPDATE',
+              entityType: 'Settings',
+              refNo: updates.currency,
+              summary: `Updated shop settings for ${updates.shopName}`,
+              amount: 0,
+              date: todayIso(),
+            });
             notify('Saved workbook settings.');
           }}
+          onExportBackup={() => {
+            const payload = buildWorkbookBackupPayload({
+              shopName,
+              profile,
+              prefs,
+              billTemplate,
+              products,
+              sales,
+              salesReturns,
+              purchases,
+              purchaseReturns,
+              expenses,
+              customers,
+              suppliers,
+              payments,
+              cheques,
+              deposits,
+              challans,
+              recurring,
+              estimates,
+              accounts,
+              stockAdjustments,
+              journals,
+              staff,
+              staffAdvances,
+              payrollRuns,
+              tdsEntries,
+              taxPayments,
+              auditLogs,
+            });
+            downloadWorkbookBackupJson(payload);
+            notify('Downloaded full JSON workbook backup.');
+          }}
+          onRestoreBackup={async (payload, onProgress) => {
+            const res = await restoreWorkbookBackupToFirestore(uid, payload, onProgress);
+            if (payload.prefs) {
+              setPrefs(payload.prefs);
+              try {
+                localStorage.setItem(PREFS_KEY, JSON.stringify(payload.prefs));
+              } catch {
+                // Ignore storage restrictions
+              }
+            }
+            await loadWorkbook(user);
+            logAudit({
+              action: 'BACKUP_RESTORE',
+              entityType: 'Workbook',
+              refNo: `${res.restoredCount} docs`,
+              summary: `Restored ${res.restoredCount} records from JSON backup`,
+              amount: 0,
+              date: todayIso(),
+            });
+            notify(`Restored ${res.restoredCount} records from backup.`);
+            return res;
+          }}
+          onOpenAuditLog={() => {
+            setShowSettings(false);
+            setShowAuditLog(true);
+          }}
           onClose={() => setShowSettings(false)}
+        />
+      )}
+
+      {showAuditLog && (
+        <AuditLogModal
+          logs={auditLogs}
+          currency={currency}
+          onClose={() => setShowAuditLog(false)}
+        />
+      )}
+
+      {pendingRoleUnlock && prefs.rolePinHash && (
+        <RolePinModal
+          targetRole={pendingRoleUnlock}
+          expectedHash={prefs.rolePinHash}
+          onSuccess={() => {
+            const nextRole = pendingRoleUnlock;
+            setPendingRoleUnlock(null);
+            applyRoleSwitch(nextRole);
+            createAuditLog(uid, {
+              action: 'ROLE_UNLOCK',
+              entityType: 'Role',
+              refNo: nextRole,
+              summary: `Unlocked ${nextRole} role view with PIN`,
+              actorRole: nextRole,
+              amount: 0,
+              date: todayIso(),
+            })
+              .then((entry) => setAuditLogs((prev) => [entry, ...prev].slice(0, 200)))
+              .catch(() => {});
+          }}
+          onClose={() => setPendingRoleUnlock(null)}
         />
       )}
 

@@ -17,6 +17,7 @@ import {
 import { PaymentInput } from '../lib/erpService';
 import { formatDisplayDate } from '../lib/nepaliDate';
 import { exportSheetFile } from '../lib/excelIO';
+import { useLanguage } from '../context/LanguageContext';
 
 interface PaymentsSheetProps {
   currency: CurrencyCode;
@@ -33,6 +34,7 @@ export function PaymentsSheet({
   onOpenRecordPayment,
   onDeletePayment,
 }: PaymentsSheetProps) {
+  const { t } = useLanguage();
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState<'all' | PaymentDirection>('all');
 
@@ -75,31 +77,31 @@ export function PaymentsSheet({
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-white">
-      <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
+      <div className="px-3 sm:px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:flex-none min-w-[180px]">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search ref, party, account..."
-              className="pl-8 pr-3 py-1.5 w-52 text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
+              placeholder={t('सन्दर्भ #, पार्टी, खाता खोज्नुहोस्...', 'Search ref, party, account...')}
+              className="pl-8 pr-3 py-1.5 w-full sm:w-56 text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
             />
           </div>
           <div className="inline-flex items-center p-0.5 bg-slate-200/70 rounded-md text-xs">
             {(
               [
-                ['all', 'All'],
-                ['in', 'Payment In'],
-                ['out', 'Payment Out'],
+                ['all', t('सबै', 'All')],
+                ['in', t('आएको', 'Payment In')],
+                ['out', t('गएको', 'Payment Out')],
               ] as const
             ).map(([id, label]) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => setFilterType(id)}
-                className={`px-2.5 py-1 rounded font-medium ${
+                className={`px-2.5 py-1 rounded font-medium whitespace-nowrap ${
                   filterType === id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
                 }`}
               >
@@ -109,7 +111,7 @@ export function PaymentsSheet({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleExport}
@@ -121,38 +123,38 @@ export function PaymentsSheet({
           <button
             type="button"
             onClick={() => onOpenRecordPayment('out')}
-            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 rounded-md"
+            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 rounded-md whitespace-nowrap"
           >
             <ArrowUpRight className="w-3.5 h-3.5" />
-            Payment Out
+            {t('भुक्तानी गएको', 'Payment Out')}
           </button>
           <button
             type="button"
             onClick={() => onOpenRecordPayment('in')}
-            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
+            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md whitespace-nowrap"
           >
             <ArrowDownLeft className="w-3.5 h-3.5" />
-            Payment In
+            {t('भुक्तानी आएको', 'Payment In')}
           </button>
         </div>
       </div>
 
       {/* Totals strip */}
-      <div className="grid grid-cols-3 divide-x divide-slate-200 border-b border-slate-200 bg-white text-xs">
+      <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 border-b border-slate-200 bg-white text-xs">
         <div className="px-4 py-2.5">
-          <div className="text-[11px] text-slate-500">Total Payment In</div>
+          <div className="text-[11px] text-slate-500">{t('जम्मा प्राप्त भुक्तानी', 'Total Payment In')}</div>
           <div className="font-mono tabular-nums font-bold text-[#107c41] text-sm">
             {formatMoney(totalIn, currency)}
           </div>
         </div>
         <div className="px-4 py-2.5">
-          <div className="text-[11px] text-slate-500">Total Payment Out</div>
+          <div className="text-[11px] text-slate-500">{t('जम्मा गरेको भुक्तानी', 'Total Payment Out')}</div>
           <div className="font-mono tabular-nums font-bold text-red-700 text-sm">
             {formatMoney(totalOut, currency)}
           </div>
         </div>
         <div className="px-4 py-2.5">
-          <div className="text-[11px] text-slate-500">Net Payment Flow</div>
+          <div className="text-[11px] text-slate-500">{t('खुद भुक्तानी प्रवाह', 'Net Payment Flow')}</div>
           <div className="font-mono tabular-nums font-bold text-slate-900 text-sm">
             {formatMoney(totalIn - totalOut, currency)}
           </div>
@@ -163,21 +165,32 @@ export function PaymentsSheet({
         <table className="w-full text-xs border-collapse min-w-[740px]">
           <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 z-10">
             <tr>
-              <th className="px-3 py-2 text-left font-semibold">Ref #</th>
-              <th className="px-3 py-2 text-left font-semibold">Date</th>
-              <th className="px-3 py-2 text-left font-semibold">Direction</th>
-              <th className="px-3 py-2 text-left font-semibold">Party</th>
-              <th className="px-3 py-2 text-left font-semibold">Method / Account</th>
-              <th className="px-3 py-2 text-left font-semibold">Notes</th>
-              <th className="px-3 py-2 text-right font-semibold">Amount</th>
+              <th className="px-3 py-2 text-left font-semibold">{t('सन्दर्भ #', 'Ref #')}</th>
+              <th className="px-3 py-2 text-left font-semibold">{t('मिति', 'Date')}</th>
+              <th className="px-3 py-2 text-left font-semibold">{t('प्रकार', 'Direction')}</th>
+              <th className="px-3 py-2 text-left font-semibold">{t('पार्टी', 'Party')}</th>
+              <th className="px-3 py-2 text-left font-semibold">{t('माध्यम / खाता', 'Method / Account')}</th>
+              <th className="px-3 py-2 text-left font-semibold">{t('कैफियत', 'Notes')}</th>
+              <th className="px-3 py-2 text-right font-semibold">{t('रकम', 'Amount')}</th>
               <th className="px-3 py-2 w-10" />
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-14 text-center text-slate-400">
-                  No payments recorded yet. Record Udhaaro received (Payment In) or supplier payouts (Payment Out).
+                <td colSpan={8} className="px-4 py-14 text-center">
+                  <div className="max-w-sm mx-auto space-y-2">
+                    <ArrowDownLeft className="w-7 h-7 text-slate-300 mx-auto" />
+                    <p className="text-sm font-semibold text-slate-700">
+                      {t('कुनै भुक्तानी अभिलेख छैन', 'No payments recorded yet')}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {t(
+                        'उधारो प्राप्त (भुक्तानी आएको) वा आपूर्तिकर्तालाई तिरेको (भुक्तानी गएको) यहाँ दर्ता गर्नुहोस्।',
+                        'Record Udhaaro received (Payment In) or supplier payouts (Payment Out).'
+                      )}
+                    </p>
+                  </div>
                 </td>
               </tr>
             ) : (
@@ -187,14 +200,16 @@ export function PaymentsSheet({
                   <td className="px-3 py-2.5 font-mono text-slate-600 whitespace-nowrap">
                     {formatDisplayDate(p.date, dateMode)}
                   </td>
-                  <td className="px-3 py-2.5 font-medium">
+                  <td className="px-3 py-2.5 font-medium whitespace-nowrap">
                     <span className={p.type === 'in' ? 'text-[#107c41]' : 'text-red-700'}>
-                      {p.type === 'in' ? 'Payment In' : 'Payment Out'}
+                      {p.type === 'in' ? t('भुक्तानी आएको', 'Payment In') : t('भुक्तानी गएको', 'Payment Out')}
                     </span>
                   </td>
                   <td className="px-3 py-2.5 text-slate-900">
                     {p.partyName}{' '}
-                    <span className="text-[11px] text-slate-400">({p.partyType})</span>
+                    <span className="text-[11px] text-slate-400">
+                      ({p.partyType === 'customer' ? t('ग्राहक', 'customer') : t('आपूर्तिकर्ता', 'supplier')})
+                    </span>
                   </td>
                   <td className="px-3 py-2.5 text-slate-700">
                     {p.paymentMethod}
@@ -214,7 +229,7 @@ export function PaymentsSheet({
                       type="button"
                       onClick={() => onDeletePayment(p)}
                       className="p-1 text-slate-400 hover:text-red-600 rounded"
-                      aria-label="Delete payment"
+                      aria-label={t('भुक्तानी मेटाउनुहोस्', 'Delete payment')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -257,6 +272,7 @@ export function RecordPaymentModal({
   onSavePayment,
   onClose,
 }: RecordPaymentModalProps) {
+  const { t } = useLanguage();
   const [type, setType] = useState<PaymentDirection>(initialType);
   const [partyType, setPartyType] = useState<PartyType>(
     initialPartyType ?? (initialType === 'in' ? 'customer' : 'supplier')
@@ -314,14 +330,16 @@ export function RecordPaymentModal({
       <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md shadow-xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-900">
-            {type === 'in' ? 'Record Payment In (Udhaaro Received)' : 'Record Payment Out (Supplier Paid)'}
+            {type === 'in'
+              ? t('भुक्तानी आएको दर्ता (उधारो असुली)', 'Record Payment In (Udhaaro Received)')
+              : t('भुक्तानी गएको दर्ता (आपूर्तिकर्तालाई तिरेको)', 'Record Payment Out (Supplier Paid)')}
           </h2>
           <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-3 text-xs">
+        <form onSubmit={handleSubmit} className="p-5 space-y-3 text-xs max-h-[82vh] overflow-y-auto">
           <div className="grid grid-cols-2 gap-2 p-0.5 bg-slate-100 rounded-md">
             <button
               type="button"
@@ -334,7 +352,7 @@ export function RecordPaymentModal({
                 type === 'in' ? 'bg-white text-[#107c41] shadow-sm' : 'text-slate-600'
               }`}
             >
-              Payment In
+              {t('भुक्तानी आएको', 'Payment In')}
             </button>
             <button
               type="button"
@@ -347,13 +365,13 @@ export function RecordPaymentModal({
                 type === 'out' ? 'bg-white text-red-700 shadow-sm' : 'text-slate-600'
               }`}
             >
-              Payment Out
+              {t('भुक्तानी गएको', 'Payment Out')}
             </button>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Ref #</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('सन्दर्भ #', 'Ref #')}</label>
               <input
                 type="text"
                 required
@@ -363,7 +381,7 @@ export function RecordPaymentModal({
               />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Date</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('मिति', 'Date')}</label>
               <input
                 type="date"
                 required
@@ -376,19 +394,19 @@ export function RecordPaymentModal({
 
           <div>
             <label className="block font-medium text-slate-700 mb-1">
-              {partyType === 'customer' ? 'Customer' : 'Supplier'}
+              {partyType === 'customer' ? t('ग्राहक', 'Customer') : t('आपूर्तिकर्ता', 'Supplier')}
             </label>
             <select
               value={selectedPartyId}
               onChange={(e) => setSelectedPartyId(e.target.value)}
               className="w-full px-3 py-2 border border-slate-200 rounded-md bg-white focus:border-[#107c41] outline-none"
             >
-              <option value="">Other / Manual Name...</option>
+              <option value="">{t('अन्य / म्यानुअल नाम...', 'Other / Manual Name...')}</option>
               {partyOptions.map((opt) => {
                 const bal = partyType === 'customer' ? (opt as Customer).balanceDue : (opt as Supplier).balanceOwed;
                 return (
                   <option key={opt.id} value={opt.id}>
-                    {opt.name} (Due: {formatMoney(bal, currency)})
+                    {opt.name} ({t('बाँकी', 'Due')}: {formatMoney(bal, currency)})
                   </option>
                 );
               })}
@@ -397,7 +415,7 @@ export function RecordPaymentModal({
               <input
                 type="text"
                 required
-                placeholder="Enter party name"
+                placeholder={t('पार्टीको नाम लेख्नुहोस्', 'Enter party name')}
                 value={customPartyName}
                 onChange={(e) => setCustomPartyName(e.target.value)}
                 className="mt-2 w-full px-3 py-2 border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
@@ -405,14 +423,14 @@ export function RecordPaymentModal({
             )}
             {currentBalance !== undefined && (
               <p className="mt-1 text-[11px] text-amber-700 font-mono">
-                Current balance: {formatMoney(currentBalance, currency)} (will auto-reduce on save)
+                {t('हालको बाँकी', 'Current balance')}: {formatMoney(currentBalance, currency)} ({t('बचत गर्दा स्वतः घट्नेछ', 'will auto-reduce on save')})
               </p>
             )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Amount (NRS)</label>
+              <label className="block font-medium text-slate-700 mb-1">{t(`रकम (${currency})`, `Amount (${currency})`)}</label>
               <input
                 type="number"
                 step="any"
@@ -425,7 +443,7 @@ export function RecordPaymentModal({
               />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Method</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('माध्यम', 'Method')}</label>
               <select
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value as ExpensePaymentMethod)}
@@ -441,7 +459,7 @@ export function RecordPaymentModal({
           {accounts.length > 0 && (
             <div>
               <label className="block font-medium text-slate-700 mb-1">
-                {type === 'in' ? 'Deposit To Account' : 'Pay From Account'}
+                {type === 'in' ? t('जम्मा हुने खाता', 'Deposit To Account') : t('भुक्तानी गर्ने खाता', 'Pay From Account')}
               </label>
               <select
                 value={accountId}
@@ -458,11 +476,11 @@ export function RecordPaymentModal({
           )}
 
           <div>
-            <label className="block font-medium text-slate-700 mb-1">Notes</label>
+            <label className="block font-medium text-slate-700 mb-1">{t('कैफियत', 'Notes')}</label>
             <input
               type="text"
               maxLength={240}
-              placeholder="e.g. eSewa txn ref, partial settlement..."
+              placeholder={t('जस्तै: eSewa txn ref, आंशिक भुक्तानी...', 'e.g. eSewa txn ref, partial settlement...')}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               className="w-full px-3 py-2 border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
@@ -471,7 +489,7 @@ export function RecordPaymentModal({
 
           <div className="pt-2 flex items-center justify-end gap-2">
             <button type="button" onClick={onClose} className="px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-md">
-              Cancel
+              {t('रद्द', 'Cancel')}
             </button>
             <button
               type="submit"
@@ -480,7 +498,11 @@ export function RecordPaymentModal({
                 type === 'in' ? 'bg-[#107c41] hover:bg-[#0d6835]' : 'bg-red-700 hover:bg-red-800'
               }`}
             >
-              {saving ? 'Saving...' : type === 'in' ? 'Save Payment In' : 'Save Payment Out'}
+              {saving
+                ? t('बचत हुँदै...', 'Saving...')
+                : type === 'in'
+                ? t('भुक्तानी आएको बचत गर्नुहोस्', 'Save Payment In')
+                : t('भुक्तानी गएको बचत गर्नुहोस्', 'Save Payment Out')}
             </button>
           </div>
         </form>

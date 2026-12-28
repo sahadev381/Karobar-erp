@@ -371,6 +371,9 @@
         "creditLimit": {
           "type": "number"
         },
+        "loyaltyPoints": {
+          "type": "number"
+        },
         "notes": {
           "type": "string",
           "maxLength": 300
@@ -762,6 +765,8 @@
         "items": { "type": "array" },
         "subtotal": { "type": "number" },
         "deliveryFee": { "type": "number" },
+        "discount": { "type": "number" },
+        "couponCode": { "type": "string", "maxLength": 24 },
         "total": { "type": "number" },
         "linkedSaleId": { "type": "string", "maxLength": 80 },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -1168,6 +1173,63 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "voucherNo", "date", "periodBs", "kind", "amount", "paymentMethod", "notes", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "Activity Audit Log",
+      "description": "Immutable owner activity trail tracking voids, deletes, stock adjustments, journals, payroll, imports, and restores.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "enum": ["VOID_SALE", "DELETE_RECORD", "STOCK_ADJUST", "JOURNAL_POST", "PAYROLL_PAID", "BACKUP_RESTORE", "BULK_IMPORT", "SETTINGS_UPDATE", "ROLE_UNLOCK"] },
+        "entityType": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "refNo": { "type": "string", "maxLength": 60 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "actorRole": { "type": "string", "enum": ["Owner", "Manager", "Cashier", "Stock Keeper"] },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "action", "entityType", "refNo", "summary", "actorRole", "amount", "date", "createdAt"]
+    },
+    "OrderTracking": {
+      "title": "Public Order Tracking Projection",
+      "description": "PII-free online order status snapshot looked up by exact Order No + phone last 4 digits.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderNo": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "phoneLast4": { "type": "string", "pattern": "^[0-9]{4}$" },
+        "status": { "type": "string", "enum": ["New", "Confirmed", "Packed", "Delivered", "Cancelled"] },
+        "dateAd": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "dateBs": { "type": "string", "maxLength": 40 },
+        "deliveryArea": { "type": "string", "maxLength": 60 },
+        "paymentMethod": { "type": "string", "enum": ["COD", "Fonepay QR", "eSewa", "Khalti"] },
+        "subtotal": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "total": { "type": "number" },
+        "itemCount": { "type": "integer" },
+        "itemsSummary": { "type": "array", "items": { "type": "string" } },
+        "linkedSaleId": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "orderNo", "phoneLast4", "status", "dateAd", "dateBs", "deliveryArea", "paymentMethod", "subtotal", "deliveryFee", "total", "itemCount", "itemsSummary", "linkedSaleId", "createdAt", "updatedAt"]
+    },
+    "StorefrontCoupon": {
+      "title": "StorefrontCoupon",
+      "description": "Promo coupon code for an online web shop; public exact-code get only when active, owner-only list and write.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[A-Z0-9-]+$" },
+        "type": { "type": "string", "enum": ["percent", "fixed"] },
+        "value": { "type": "number" },
+        "minOrder": { "type": "number" },
+        "active": { "type": "boolean" },
+        "expiresAt": { "type": "string", "maxLength": 10 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "code", "type", "value", "minOrder", "active", "expiresAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -1279,6 +1341,10 @@
       "schema": { "$ref": "#/entities/TaxPayment" },
       "description": "VAT, TDS, and Income Tax deposit voucher logs."
     },
+    "/users/{userId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable activity audit trail for sensitive operations."
+    },
     "/storefronts/{slug}": {
       "schema": { "$ref": "#/entities/StorefrontConfig" },
       "description": "Published public storefront configuration keyed by unique URL slug."
@@ -1290,6 +1356,14 @@
     "/storefronts/{slug}/orders/{orderId}": {
       "schema": { "$ref": "#/entities/OnlineOrder" },
       "description": "Incoming customer web shop orders (public create only, strict owner-only read/manage)."
+    },
+    "/storefronts/{slug}/tracking/{trackId}": {
+      "schema": { "$ref": "#/entities/OrderTracking" },
+      "description": "Sanitized PII-free order tracking snapshots readable by exact Order No + last 4 phone digits."
+    },
+    "/storefronts/{slug}/coupons/{code}": {
+      "schema": { "$ref": "#/entities/StorefrontCoupon" },
+      "description": "Promo coupon codes for online checkout; public exact-code lookup only when active."
     },
     "/saasTenants/{tenantId}": {
       "schema": { "$ref": "#/entities/SaasTenant" },

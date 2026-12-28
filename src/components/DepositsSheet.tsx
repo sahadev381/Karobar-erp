@@ -28,6 +28,7 @@ import { CustomerDepositInput } from '../lib/erpService';
 import { exportSheetFile } from '../lib/excelIO';
 import { formatDisplayDate } from '../lib/nepaliDate';
 import { DualDatePicker } from './DualDatePicker';
+import { useLanguage } from '../context/LanguageContext';
 
 interface DepositsSheetProps {
   currency: CurrencyCode;
@@ -68,6 +69,7 @@ export function DepositsSheet({
   onRefundDeposit,
   onDeleteDeposit,
 }: DepositsSheetProps) {
+  const { t } = useLanguage();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | DepositStatus>('all');
   const [showAdd, setShowAdd] = useState(false);
@@ -94,6 +96,20 @@ export function DepositsSheet({
   const [refundNotes, setRefundNotes] = useState('');
 
   const [busyId, setBusyId] = useState<string | null>(null);
+  const labelStatus = (s: DepositStatus) => {
+    switch (s) {
+      case 'Open':
+        return t('खुला', 'Open');
+      case 'Partially Applied':
+        return t('आंशिक लागू', 'Partially Applied');
+      case 'Applied':
+        return t('लागू भयो', 'Applied');
+      case 'Refunded':
+        return t('फिर्ता भयो', 'Refunded');
+    }
+  };
+  const labelKind = (k: DepositKind) =>
+    k === 'Advance' ? t('अग्रिम', 'Advance') : t('धरौटी', 'Deposit');
 
   const summary = useMemo(() => {
     let availableBalance = 0;
@@ -246,7 +262,7 @@ export function DepositsSheet({
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           <div className="p-3 rounded-lg border border-[#cde6d7] bg-[#f4fbf7]">
             <div className="flex items-center justify-between text-[11px] text-[#0d6835]">
-              <span>Available Credit</span>
+              <span>{t('उपलब्ध क्रेडिट', 'Available Credit')}</span>
               <Wallet className="w-3.5 h-3.5 text-[#107c41]" />
             </div>
             <div className="mt-1 text-base font-bold font-mono tabular-nums text-[#0d6835]">
@@ -254,14 +270,14 @@ export function DepositsSheet({
             </div>
           </div>
           <div className="p-3 rounded-lg border border-slate-200 bg-slate-50/70">
-            <div className="text-[11px] text-slate-500">Open Deposits</div>
+            <div className="text-[11px] text-slate-500">{t('खुला जम्मा', 'Open Deposits')}</div>
             <div className="mt-1 text-base font-bold font-mono tabular-nums text-slate-900">
               {summary.openCount}
             </div>
           </div>
           <div className="p-3 rounded-lg border border-blue-200 bg-blue-50/60">
             <div className="flex items-center justify-between text-[11px] text-blue-700">
-              <span>Total Applied</span>
+              <span>{t('जम्मा लागू भएको', 'Total Applied')}</span>
               <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />
             </div>
             <div className="mt-1 text-base font-bold font-mono tabular-nums text-blue-800">
@@ -270,7 +286,7 @@ export function DepositsSheet({
           </div>
           <div className="p-3 rounded-lg border border-amber-200 bg-amber-50/70">
             <div className="flex items-center justify-between text-[11px] text-amber-800">
-              <span>Refunded</span>
+              <span>{t('फिर्ता गरिएको', 'Refunded')}</span>
               <RotateCcw className="w-3.5 h-3.5 text-amber-700" />
             </div>
             <div className="mt-1 text-base font-bold font-mono tabular-nums text-amber-900">
@@ -281,15 +297,15 @@ export function DepositsSheet({
 
         {/* Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:flex-none min-w-[180px]">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search ref #, customer..."
-                className="pl-8 pr-3 py-1.5 w-52 bg-slate-50 border border-slate-200 rounded-md outline-none focus:bg-white focus:border-[#107c41]"
+                placeholder={t('सन्दर्भ #, ग्राहक खोज्नुहोस्...', 'Search ref #, customer...')}
+                className="pl-8 pr-3 py-1.5 w-full sm:w-52 bg-slate-50 border border-slate-200 rounded-md outline-none focus:bg-white focus:border-[#107c41]"
               />
             </div>
             <select
@@ -297,21 +313,21 @@ export function DepositsSheet({
               onChange={(e) => setStatusFilter(e.target.value as 'all' | DepositStatus)}
               className="px-2 py-1.5 bg-white border border-slate-200 rounded-md outline-none focus:border-[#107c41]"
             >
-              <option value="all">All Statuses</option>
-              <option value="Open">Open</option>
-              <option value="Partially Applied">Partially Applied</option>
-              <option value="Applied">Applied</option>
-              <option value="Refunded">Refunded</option>
+              <option value="all">{t('सबै अवस्था', 'All Statuses')}</option>
+              <option value="Open">{labelStatus('Open')}</option>
+              <option value="Partially Applied">{labelStatus('Partially Applied')}</option>
+              <option value="Applied">{labelStatus('Applied')}</option>
+              <option value="Refunded">{labelStatus('Refunded')}</option>
             </select>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleExport}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md"
             >
               <Download className="w-3.5 h-3.5" />
-              Export
+              {t('एक्सपोर्ट', 'Export')}
             </button>
             <button
               type="button"
@@ -319,10 +335,10 @@ export function DepositsSheet({
                 if (!accountId && accounts[0]?.id) setAccountId(accounts[0].id);
                 setShowAdd(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
-              Record Deposit
+              {t('जम्मा दर्ता गर्नुहोस्', 'Record Deposit')}
             </button>
           </div>
         </div>
@@ -331,26 +347,36 @@ export function DepositsSheet({
       {/* Table */}
       <div className="flex-1 overflow-auto p-3 sm:p-4">
         <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
-          <table className="w-full text-xs text-left border-collapse">
+          <table className="w-full text-xs text-left border-collapse min-w-[780px]">
             <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wide text-slate-500">
               <tr>
-                <th className="px-3 py-2.5 font-semibold">Ref #</th>
-                <th className="px-3 py-2.5 font-semibold">Date</th>
-                <th className="px-3 py-2.5 font-semibold">Customer</th>
-                <th className="px-3 py-2.5 font-semibold">Type</th>
-                <th className="px-3 py-2.5 font-semibold text-right">Amount</th>
-                <th className="px-3 py-2.5 font-semibold text-right">Applied</th>
-                <th className="px-3 py-2.5 font-semibold text-right">Remaining</th>
-                <th className="px-3 py-2.5 font-semibold text-center">Status</th>
-                <th className="px-3 py-2.5 font-semibold text-right">Actions</th>
+                <th className="px-3 py-2.5 font-semibold">{t('सन्दर्भ #', 'Ref #')}</th>
+                <th className="px-3 py-2.5 font-semibold">{t('मिति', 'Date')}</th>
+                <th className="px-3 py-2.5 font-semibold">{t('ग्राहक', 'Customer')}</th>
+                <th className="px-3 py-2.5 font-semibold">{t('प्रकार', 'Type')}</th>
+                <th className="px-3 py-2.5 font-semibold text-right">{t('रकम', 'Amount')}</th>
+                <th className="px-3 py-2.5 font-semibold text-right">{t('लागू भएको', 'Applied')}</th>
+                <th className="px-3 py-2.5 font-semibold text-right">{t('बाँकी', 'Remaining')}</th>
+                <th className="px-3 py-2.5 font-semibold text-center">{t('अवस्था', 'Status')}</th>
+                <th className="px-3 py-2.5 font-semibold text-right">{t('कार्य', 'Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-12 text-center text-slate-400">
-                    <Wallet className="w-6 h-6 mx-auto mb-2 text-slate-300" />
-                    No customer advances or deposits recorded yet.
+                  <td colSpan={9} className="px-4 py-14 text-center">
+                    <div className="max-w-sm mx-auto space-y-2">
+                      <Wallet className="w-7 h-7 mx-auto text-slate-300" />
+                      <p className="text-sm font-semibold text-slate-700">
+                        {t('कुनै ग्राहक अग्रिम वा जम्मा छैन', 'No customer advances or deposits yet')}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {t(
+                          'ग्राहकले दिएको अग्रिम रकम वा धरौटी यहाँ सुरक्षित राख्नुहोस्।',
+                          'Track customer advances and security deposits and apply them to balances later.'
+                        )}
+                      </p>
+                    </div>
                   </td>
                 </tr>
               ) : (
@@ -375,7 +401,7 @@ export function DepositsSheet({
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10.5px] font-medium text-slate-700">
-                          {d.kind}
+                          {labelKind(d.kind)}
                         </span>
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">
@@ -391,7 +417,7 @@ export function DepositsSheet({
                         <span
                           className={`inline-block px-2 py-0.5 rounded border text-[10.5px] font-semibold ${STATUS_BADGE[d.status]}`}
                         >
-                          {d.status}
+                          {labelStatus(d.status)}
                         </span>
                       </td>
                       <td className="px-3 py-2.5 text-right whitespace-nowrap">
@@ -405,7 +431,7 @@ export function DepositsSheet({
                                 className="inline-flex items-center gap-1 px-2 py-1 text-[10.5px] font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded disabled:opacity-50"
                               >
                                 <ArrowRight className="w-3 h-3" />
-                                Apply
+                                {t('लागू', 'Apply')}
                               </button>
                               <button
                                 type="button"
@@ -413,7 +439,7 @@ export function DepositsSheet({
                                 onClick={() => openRefundModal(d)}
                                 className="px-2 py-1 text-[10.5px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded disabled:opacity-50"
                               >
-                                Refund
+                                {t('फिर्ता', 'Refund')}
                               </button>
                             </>
                           )}
@@ -421,7 +447,7 @@ export function DepositsSheet({
                             type="button"
                             disabled={busy}
                             onClick={() => onDeleteDeposit(d)}
-                            title="Delete deposit record"
+                            title={t('जम्मा अभिलेख मेटाउनुहोस्', 'Delete deposit record')}
                             className="p-1 text-slate-400 hover:text-red-600 rounded"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -442,12 +468,12 @@ export function DepositsSheet({
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md shadow-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-900">Record Customer Deposit</span>
+              <span className="text-xs font-bold text-slate-900">{t('ग्राहक जम्मा / अग्रिम दर्ता', 'Record Customer Deposit')}</span>
               <button type="button" onClick={() => setShowAdd(false)} className="p-1 text-slate-400 hover:text-slate-700">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleSubmit} className="p-4 space-y-3 text-xs">
+            <form onSubmit={handleSubmit} className="p-4 space-y-3 text-xs max-h-[82vh] overflow-y-auto">
               <div className="grid grid-cols-2 gap-1.5 p-0.5 bg-slate-100 rounded-md">
                 {DEPOSIT_KINDS.map((k) => (
                   <button
@@ -458,13 +484,13 @@ export function DepositsSheet({
                       kind === k ? 'bg-white text-[#0d6835] shadow-sm' : 'text-slate-600'
                     }`}
                   >
-                    {k}
+                    {labelKind(k)}
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Ref No.</label>
+                  <label className="block font-medium text-slate-700 mb-1">{t('सन्दर्भ नं.', 'Ref No.')}</label>
                   <input
                     type="text"
                     maxLength={40}
@@ -475,19 +501,19 @@ export function DepositsSheet({
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Date</label>
+                  <label className="block font-medium text-slate-700 mb-1">{t('मिति', 'Date')}</label>
                   <DualDatePicker value={date} onChange={setDate} compact />
                 </div>
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Customer</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('ग्राहक', 'Customer')}</label>
                 <input
                   list="deposit-customer-list"
                   required
                   maxLength={100}
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Select or type customer name"
+                  placeholder={t('ग्राहक छान्नुहोस् वा नाम लेख्नुहोस्', 'Select or type customer name')}
                   className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md outline-none focus:border-[#107c41]"
                 />
                 <datalist id="deposit-customer-list">
@@ -498,7 +524,7 @@ export function DepositsSheet({
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Amount ({currency})</label>
+                  <label className="block font-medium text-slate-700 mb-1">{t(`रकम (${currency})`, `Amount (${currency})`)}</label>
                   <input
                     type="number"
                     required
@@ -511,7 +537,7 @@ export function DepositsSheet({
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Payment Method</label>
+                  <label className="block font-medium text-slate-700 mb-1">{t('भुक्तानी माध्यम', 'Payment Method')}</label>
                   <select
                     value={paymentMethod}
                     onChange={(e) => setPaymentMethod(e.target.value as ExpensePaymentMethod)}
@@ -524,26 +550,26 @@ export function DepositsSheet({
                 </div>
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Deposit Into Account</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('जम्मा हुने खाता', 'Deposit Into Account')}</label>
                 <select
                   value={accountId}
                   onChange={(e) => setAccountId(e.target.value)}
                   className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md bg-white outline-none focus:border-[#107c41]"
                 >
-                  <option value="">None (Track only)</option>
+                  <option value="">{t('कुनै पनि होइन (ट्र्याक मात्र)', 'None (Track only)')}</option>
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>{a.name}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Notes</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('कैफियत', 'Notes')}</label>
                 <input
                   type="text"
                   maxLength={240}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Optional reason or order reference"
+                  placeholder={t('कारण वा अर्डर सन्दर्भ (ऐच्छिक)', 'Optional reason or order reference')}
                   className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md outline-none focus:border-[#107c41]"
                 />
               </div>
@@ -553,14 +579,14 @@ export function DepositsSheet({
                   onClick={() => setShowAdd(false)}
                   className="px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-100 rounded-md"
                 >
-                  Cancel
+                  {t('रद्द', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
                   className="px-4 py-1.5 font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-60 rounded-md"
                 >
-                  {saving ? 'Saving...' : 'Save Deposit'}
+                  {saving ? t('बचत हुँदै...', 'Saving...') : t('जम्मा बचत गर्नुहोस्', 'Save Deposit')}
                 </button>
               </div>
             </form>
@@ -573,7 +599,7 @@ export function DepositsSheet({
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-sm shadow-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-900">Apply Deposit · {applyingDeposit.refNo}</span>
+              <span className="text-xs font-bold text-slate-900">{t('जम्मा लागू गर्नुहोस्', 'Apply Deposit')} · {applyingDeposit.refNo}</span>
               <button type="button" onClick={() => setApplyingDeposit(null)} className="p-1 text-slate-400 hover:text-slate-700">
                 <X className="w-4 h-4" />
               </button>
@@ -581,18 +607,18 @@ export function DepositsSheet({
             <form onSubmit={confirmApply} className="p-4 space-y-3 text-xs">
               <div className="p-2.5 bg-[#f4fbf7] border border-[#cde6d7] rounded space-y-1 font-mono tabular-nums text-[11.5px]">
                 <div className="flex justify-between">
-                  <span className="font-sans text-slate-600">Customer</span>
+                  <span className="font-sans text-slate-600">{t('ग्राहक', 'Customer')}</span>
                   <span className="font-sans font-semibold text-slate-900">{applyingDeposit.customerName}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="font-sans text-slate-600">Remaining Deposit</span>
+                  <span className="font-sans text-slate-600">{t('बाँकी जम्मा रकम', 'Remaining Deposit')}</span>
                   <span className="font-bold text-[#0d6835]">
                     {formatMoney(Math.max(0, applyingDeposit.amount - applyingDeposit.appliedAmount), currency)}
                   </span>
                 </div>
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Amount to Apply ({currency})</label>
+                <label className="block font-medium text-slate-700 mb-1">{t(`लागू गर्ने रकम (${currency})`, `Amount to Apply (${currency})`)}</label>
                 <input
                   type="number"
                   required
@@ -604,11 +630,11 @@ export function DepositsSheet({
                   className="w-full px-2.5 py-1.5 font-mono tabular-nums border border-slate-200 rounded-md outline-none focus:border-[#107c41]"
                 />
                 <p className="text-[10.5px] text-slate-500 mt-1">
-                  Reduces the customer&apos;s outstanding balance due atomically.
+                  {t('ग्राहकको बाँकी उधारो स्वतः घट्नेछ।', "Reduces the customer's outstanding balance due atomically.")}
                 </p>
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Notes</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('कैफियत', 'Notes')}</label>
                 <input
                   type="text"
                   maxLength={240}
@@ -624,14 +650,14 @@ export function DepositsSheet({
                   onClick={() => setApplyingDeposit(null)}
                   className="px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-100 rounded-md"
                 >
-                  Cancel
+                  {t('रद्द', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={busyId === applyingDeposit.id}
                   className="px-4 py-1.5 font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-60 rounded-md"
                 >
-                  Apply to Balance
+                  {t('बाँकीमा लागू गर्नुहोस्', 'Apply to Balance')}
                 </button>
               </div>
             </form>
@@ -644,40 +670,40 @@ export function DepositsSheet({
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-sm shadow-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-900">Refund Deposit · {refundingDeposit.refNo}</span>
+              <span className="text-xs font-bold text-slate-900">{t('जम्मा फिर्ता', 'Refund Deposit')} · {refundingDeposit.refNo}</span>
               <button type="button" onClick={() => setRefundingDeposit(null)} className="p-1 text-slate-400 hover:text-slate-700">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={confirmRefund} className="p-4 space-y-3 text-xs">
               <p className="text-slate-700">
-                Refund remaining{' '}
+                {t('बाँकी रकम', 'Refund remaining')}{' '}
                 <strong className="font-mono tabular-nums text-amber-800">
                   {formatMoney(Math.max(0, refundingDeposit.amount - refundingDeposit.appliedAmount), currency)}
                 </strong>{' '}
-                to <strong>{refundingDeposit.customerName}</strong>?
+                <strong>{refundingDeposit.customerName}</strong> {t('लाई फिर्ता गर्ने?', 'to this customer?')}
               </p>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Refund From Account</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('फिर्ता गर्ने खाता', 'Refund From Account')}</label>
                 <select
                   value={refundAccountId}
                   onChange={(e) => setRefundAccountId(e.target.value)}
                   className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md bg-white outline-none focus:border-[#107c41]"
                 >
-                  <option value="">None (Status only)</option>
+                  <option value="">{t('कुनै पनि होइन (अवस्था मात्र)', 'None (Status only)')}</option>
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>{a.name}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Notes</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('कैफियत', 'Notes')}</label>
                 <input
                   type="text"
                   maxLength={240}
                   value={refundNotes}
                   onChange={(e) => setRefundNotes(e.target.value)}
-                  placeholder="Optional refund note"
+                  placeholder={t('फिर्ता नोट (ऐच्छिक)', 'Optional refund note')}
                   className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md outline-none focus:border-[#107c41]"
                 />
               </div>
@@ -687,14 +713,14 @@ export function DepositsSheet({
                   onClick={() => setRefundingDeposit(null)}
                   className="px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-100 rounded-md"
                 >
-                  Cancel
+                  {t('रद्द', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={busyId === refundingDeposit.id}
                   className="px-4 py-1.5 font-semibold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-60 rounded-md"
                 >
-                  Confirm Refund
+                  {t('फिर्ता पुष्टि गर्नुहोस्', 'Confirm Refund')}
                 </button>
               </div>
             </form>

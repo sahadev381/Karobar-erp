@@ -18,6 +18,7 @@ import { EstimateInput } from '../lib/erpService';
 import { formatDisplayDate } from '../lib/nepaliDate';
 import { BillPreview } from './BillPreview';
 import { DualDatePicker } from './DualDatePicker';
+import { useLanguage } from '../context/LanguageContext';
 
 interface EstimatesSheetProps {
   currency: CurrencyCode;
@@ -54,6 +55,7 @@ export function EstimatesSheet({
   onConvertToSale,
   onDeleteEstimate,
 }: EstimatesSheetProps) {
+  const { t } = useLanguage();
   const effectiveTemplate = billTemplate ?? createDefaultBillTemplate(shopName);
   const [search, setSearch] = useState('');
   const [showNew, setShowNew] = useState(false);
@@ -113,24 +115,24 @@ export function EstimatesSheet({
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-white">
-      <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-        <div className="relative">
+      <div className="px-3 sm:px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="relative flex-1 sm:flex-none min-w-[180px]">
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search estimate #, customer..."
-            className="pl-8 pr-3 py-1.5 w-60 text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
+            placeholder={t('अनुमान #, ग्राहक खोज्नुहोस्...', 'Search estimate #, customer...')}
+            className="pl-8 pr-3 py-1.5 w-full sm:w-60 text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
           />
         </div>
         <button
           type="button"
           onClick={() => setShowNew(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md whitespace-nowrap"
         >
           <Plus className="w-3.5 h-3.5" />
-          New Estimate
+          {t('नयाँ कोटेशन / अनुमान', 'New Estimate')}
         </button>
       </div>
 
@@ -138,21 +140,32 @@ export function EstimatesSheet({
         <table className="w-full text-xs border-collapse min-w-[740px]">
           <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 z-10">
             <tr>
-              <th className="px-3 py-2 text-left font-semibold">Estimate #</th>
-              <th className="px-3 py-2 text-left font-semibold">Date</th>
-              <th className="px-3 py-2 text-left font-semibold">Valid Until</th>
-              <th className="px-3 py-2 text-left font-semibold">Customer</th>
-              <th className="px-3 py-2 text-right font-semibold">Items</th>
-              <th className="px-3 py-2 text-right font-semibold">Total</th>
-              <th className="px-3 py-2 text-center font-semibold">Status</th>
-              <th className="px-3 py-2 text-right font-semibold">Actions</th>
+              <th className="px-3 py-2 text-left font-semibold">{t('अनुमान #', 'Estimate #')}</th>
+              <th className="px-3 py-2 text-left font-semibold">{t('मिति', 'Date')}</th>
+              <th className="px-3 py-2 text-left font-semibold">{t('मान्य मिति', 'Valid Until')}</th>
+              <th className="px-3 py-2 text-left font-semibold">{t('ग्राहक', 'Customer')}</th>
+              <th className="px-3 py-2 text-right font-semibold">{t('सामान', 'Items')}</th>
+              <th className="px-3 py-2 text-right font-semibold">{t('जम्मा', 'Total')}</th>
+              <th className="px-3 py-2 text-center font-semibold">{t('अवस्था', 'Status')}</th>
+              <th className="px-3 py-2 text-right font-semibold">{t('कार्य', 'Actions')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-14 text-center text-slate-400">
-                  No estimates or quotations yet. Create a quotation and convert it to a Sale Invoice in one click.
+                <td colSpan={8} className="px-4 py-14 text-center">
+                  <div className="max-w-sm mx-auto space-y-2">
+                    <Printer className="w-7 h-7 mx-auto text-slate-300" />
+                    <p className="text-sm font-semibold text-slate-700">
+                      {t('कुनै कोटेशन वा अनुमान छैन', 'No estimates or quotations yet')}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {t(
+                        'कोटेशन बनाएर एकै क्लिकमा बिक्री बिलमा बदल्नुहोस्।',
+                        'Create a quotation and convert it to a Sale Invoice in one click.'
+                      )}
+                    </p>
+                  </div>
                 </td>
               </tr>
             ) : (
@@ -168,7 +181,7 @@ export function EstimatesSheet({
                   <td className="px-3 py-2.5 text-right font-mono tabular-nums font-semibold text-slate-900">
                     {formatMoney(est.totalAmount, currency)}
                   </td>
-                  <td className="px-3 py-2.5 text-center">
+                  <td className="px-3 py-2.5 text-center whitespace-nowrap">
                     <span
                       className={`text-xs font-medium ${
                         est.status === 'Converted'
@@ -178,7 +191,11 @@ export function EstimatesSheet({
                           : 'text-amber-700'
                       }`}
                     >
-                      {est.status}
+                      {est.status === 'Converted'
+                        ? t('बिल बन्यो', 'Converted')
+                        : est.status === 'Expired'
+                        ? t('म्याद सकियो', 'Expired')
+                        : t('खुला', 'Open')}
                     </span>
                   </td>
                   <td className="px-3 py-2.5">
@@ -187,7 +204,7 @@ export function EstimatesSheet({
                         type="button"
                         onClick={() => setPreviewEstimate(est)}
                         className="p-1.5 text-slate-500 hover:text-[#107c41] hover:bg-[#e8f4ed] rounded"
-                        title="Print / preview estimate"
+                        title={t('प्रिन्ट / पूर्वावलोकन', 'Print / preview estimate')}
                       >
                         <Printer className="w-3.5 h-3.5" />
                       </button>
@@ -197,17 +214,17 @@ export function EstimatesSheet({
                             type="button"
                             disabled={convertingId === est.id}
                             onClick={() => handleConvert(est)}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#0d6835] bg-[#e8f4ed] hover:bg-[#d7ebdf] rounded disabled:opacity-50"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#0d6835] bg-[#e8f4ed] hover:bg-[#d7ebdf] rounded disabled:opacity-50 whitespace-nowrap"
                           >
                             <ArrowRightLeft className="w-3 h-3" />
-                            {convertingId === est.id ? 'Converting...' : 'To Sale'}
+                            {convertingId === est.id ? t('बदलिँदै...', 'Converting...') : t('बिलमा बदल्नुहोस्', 'To Sale')}
                           </button>
                           <button
                             type="button"
                             onClick={() => onUpdateStatus(est.id, 'Expired')}
-                            className="px-1.5 py-1 text-[11px] text-slate-500 hover:text-amber-700 hover:bg-amber-50 rounded"
+                            className="px-1.5 py-1 text-[11px] text-slate-500 hover:text-amber-700 hover:bg-amber-50 rounded whitespace-nowrap"
                           >
-                            Expire
+                            {t('म्याद सकियो', 'Expire')}
                           </button>
                         </>
                       )}
@@ -215,7 +232,7 @@ export function EstimatesSheet({
                         type="button"
                         onClick={() => onDeleteEstimate(est.id)}
                         className="p-1.5 text-slate-400 hover:text-red-600 rounded"
-                        aria-label="Delete estimate"
+                        aria-label={t('अनुमान मेटाउनुहोस्', 'Delete estimate')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -245,7 +262,7 @@ export function EstimatesSheet({
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-2xl shadow-xl overflow-hidden my-auto">
             <div className="no-print px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-700">
-                Estimate Preview · {previewEstimate.estimateNo}
+                {t('अनुमान पूर्वावलोकन', 'Estimate Preview')} · {previewEstimate.estimateNo}
               </span>
               <button type="button" onClick={() => setPreviewEstimate(null)} className="p-1 text-slate-400 hover:text-slate-700">
                 <X className="w-4 h-4" />
@@ -266,7 +283,7 @@ export function EstimatesSheet({
                 onClick={() => setPreviewEstimate(null)}
                 className="px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-md"
               >
-                Close
+                {t('बन्द', 'Close')}
               </button>
               <button
                 type="button"
@@ -274,7 +291,7 @@ export function EstimatesSheet({
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
               >
                 <Printer className="w-3.5 h-3.5" />
-                Print Estimate
+                {t('अनुमान प्रिन्ट गर्नुहोस्', 'Print Estimate')}
               </button>
             </div>
           </div>
@@ -301,6 +318,7 @@ function NewEstimateModal({
   onCreate: (input: EstimateInput) => Promise<void>;
   onClose: () => void;
 }) {
+  const { t } = useLanguage();
   const [estimateNo, setEstimateNo] = useState(nextNo);
   const [date, setDate] = useState(todayIso());
   const [validUntil, setValidUntil] = useState(addDaysIso(7));
@@ -357,7 +375,7 @@ function NewEstimateModal({
     <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4 overflow-auto">
       <div className="bg-white border border-slate-200 rounded-lg w-full max-w-3xl shadow-xl overflow-hidden my-auto">
         <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-slate-900">Create Estimate / Quotation</h2>
+          <h2 className="text-sm font-semibold text-slate-900">{t('नयाँ अनुमान / कोटेशन बनाउनुहोस्', 'Create Estimate / Quotation')}</h2>
           <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700">
             <X className="w-4 h-4" />
           </button>
@@ -365,21 +383,21 @@ function NewEstimateModal({
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs max-h-[80vh] overflow-y-auto">
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Estimate #</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('अनुमान #', 'Estimate #')}</label>
               <input value={estimateNo} onChange={(e) => setEstimateNo(e.target.value)} required className="w-full px-2.5 py-2 font-mono border border-slate-200 rounded-md" />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">मिति (BS / AD)</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('मिति (BS / AD)', 'Date (BS / AD)')}</label>
               <DualDatePicker value={date} onChange={setDate} compact />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">मान्य मिति (Valid Until)</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('मान्य मिति', 'Valid Until')}</label>
               <DualDatePicker value={validUntil} onChange={setValidUntil} compact />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Customer</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('ग्राहक', 'Customer')}</label>
               <select value={customerName} onChange={(e) => setCustomerName(e.target.value)} className="w-full px-2.5 py-2 border border-slate-200 rounded-md bg-white">
-                <option value="Walk-in Customer">Walk-in Customer</option>
+                <option value="Walk-in Customer">{t('सामान्य ग्राहक (Walk-in)', 'Walk-in Customer')}</option>
                 {customers.map((c) => (
                   <option key={c.id} value={c.name}>{c.name}</option>
                 ))}
@@ -391,10 +409,10 @@ function NewEstimateModal({
             <table className="w-full text-xs min-w-[540px]">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                 <tr>
-                  <th className="px-2.5 py-2 text-left font-semibold">Product</th>
-                  <th className="px-2 py-2 text-right font-semibold w-20">Qty</th>
-                  <th className="px-2 py-2 text-right font-semibold w-28">Rate</th>
-                  <th className="px-2.5 py-2 text-right font-semibold w-28">Amount</th>
+                  <th className="px-2.5 py-2 text-left font-semibold">{t('सामान', 'Product')}</th>
+                  <th className="px-2 py-2 text-right font-semibold w-20">{t('परिमाण', 'Qty')}</th>
+                  <th className="px-2 py-2 text-right font-semibold w-28">{t('दर', 'Rate')}</th>
+                  <th className="px-2.5 py-2 text-right font-semibold w-28">{t('रकम', 'Amount')}</th>
                   <th className="px-2 py-2 w-10" />
                 </tr>
               </thead>
@@ -467,7 +485,7 @@ function NewEstimateModal({
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#107c41] hover:underline"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Add item
+                {t('सामान थप्नुहोस्', 'Add item')}
               </button>
             </div>
           </div>
@@ -475,33 +493,33 @@ function NewEstimateModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
             <div className="space-y-2">
               <div className="flex items-center gap-3">
-                <label className="font-medium text-slate-700 w-24">Discount</label>
+                <label className="font-medium text-slate-700 w-24">{t('छुट', 'Discount')}</label>
                 <input type="number" min="0" step="any" value={billDiscount} onChange={(e) => setBillDiscount(Math.max(0, Number(e.target.value) || 0))} className="w-32 px-2.5 py-1.5 font-mono border border-slate-200 rounded-md" />
               </div>
               <label className="inline-flex items-center gap-2 text-slate-700">
                 <input type="checkbox" checked={applyTax} onChange={(e) => setApplyTax(e.target.checked)} className="accent-[#107c41]" />
-                <span>Include VAT ({defaultTaxRate}%)</span>
+                <span>{t(`भ्याट लागू गर्नुहोस् (${defaultTaxRate}%)`, `Include VAT (${defaultTaxRate}%)`)}</span>
               </label>
               <input
                 type="text"
                 maxLength={240}
-                placeholder="Notes / delivery terms..."
+                placeholder={t('कैफियत / डेलिभरी सर्तहरू...', 'Notes / delivery terms...')}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-200 rounded-md"
               />
             </div>
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-md font-mono tabular-nums space-y-1 text-xs">
-              <div className="flex justify-between text-slate-600"><span className="font-sans">Subtotal</span><span>{formatMoney(subtotal, currency)}</span></div>
-              <div className="flex justify-between text-slate-600"><span className="font-sans">VAT</span><span>{formatMoney(taxAmount, currency)}</span></div>
-              <div className="flex justify-between text-sm font-bold text-slate-900 pt-1.5 border-t border-slate-200"><span className="font-sans">Estimate Total</span><span>{formatMoney(totalAmount, currency)}</span></div>
+              <div className="flex justify-between text-slate-600"><span className="font-sans">{t('उप-जम्मा', 'Subtotal')}</span><span>{formatMoney(subtotal, currency)}</span></div>
+              <div className="flex justify-between text-slate-600"><span className="font-sans">{t('भ्याट', 'VAT')}</span><span>{formatMoney(taxAmount, currency)}</span></div>
+              <div className="flex justify-between text-sm font-bold text-slate-900 pt-1.5 border-t border-slate-200"><span className="font-sans">{t('अनुमानित जम्मा', 'Estimate Total')}</span><span>{formatMoney(totalAmount, currency)}</span></div>
             </div>
           </div>
 
           <div className="pt-2 flex justify-end gap-2 border-t border-slate-200">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-md">Cancel</button>
+            <button type="button" onClick={onClose} className="px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-md">{t('रद्द', 'Cancel')}</button>
             <button type="submit" disabled={saving} className="px-4 py-2 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-60 rounded-md">
-              {saving ? 'Saving...' : 'Save Estimate'}
+              {saving ? t('बचत हुँदै...', 'Saving...') : t('अनुमान बचत गर्नुहोस्', 'Save Estimate')}
             </button>
           </div>
         </form>

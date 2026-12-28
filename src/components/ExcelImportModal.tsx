@@ -6,17 +6,48 @@ import {
   EXPENSE_CATEGORIES,
   EXPENSE_PAYMENT_METHODS,
   PAYMENT_METHODS,
+  PAYMENT_STATUSES,
   PaymentMethod,
+  PaymentStatus,
+  PURCHASE_STATUSES,
+  PurchaseStatus,
+  PurchaseVatMode,
   SALE_STATUSES,
   SaleStatus,
   todayIso,
 } from '../types/erp';
-import { ExpenseInput, ProductInput, SaleInput } from '../lib/erpService';
+import {
+  CustomerInput,
+  ExpenseInput,
+  ProductInput,
+  PurchaseInput,
+  SaleInput,
+  SupplierInput,
+} from '../lib/erpService';
 import { ParsedWorkbook, autoMatchHeader, downloadTemplate, parseExcelFile } from '../lib/excelIO';
+import { useLanguage } from '../context/LanguageContext';
 
-type ImportTarget = 'inventory' | 'sales' | 'expenses';
+type ImportTarget =
+  | 'inventory'
+  | 'sales'
+  | 'expenses'
+  | 'customers'
+  | 'suppliers'
+  | 'purchases';
 
-const TARGET_FIELDS: Record<ImportTarget, { key: string; label: string; required?: boolean; hints: string[] }[]> = {
+const TARGET_LABELS: Record<ImportTarget, { ne: string; en: string }> = {
+  inventory: { ne: 'स्टक', en: 'Inventory' },
+  sales: { ne: 'बिक्री', en: 'Sales' },
+  expenses: { ne: 'खर्च', en: 'Expenses' },
+  customers: { ne: 'ग्राहक', en: 'Customers' },
+  suppliers: { ne: 'आपूर्तिकर्ता', en: 'Suppliers' },
+  purchases: { ne: 'खरिद', en: 'Purchases' },
+};
+
+const TARGET_FIELDS: Record<
+  ImportTarget,
+  { key: string; label: string; required?: boolean; hints: string[] }[]
+> = {
   inventory: [
     { key: 'sku', label: 'SKU', required: true, hints: ['sku', 'code', 'itemcode', 'barcode'] },
     { key: 'name', label: 'Product Name', required: true, hints: ['productname', 'name', 'title', 'item', 'description'] },
@@ -48,6 +79,35 @@ const TARGET_FIELDS: Record<ImportTarget, { key: string; label: string; required
     { key: 'amount', label: 'Amount', required: true, hints: ['amount', 'total', 'cost', 'value'] },
     { key: 'paymentMethod', label: 'Payment Method', hints: ['paymentmethod', 'payment', 'method'] },
   ],
+  customers: [
+    { key: 'name', label: 'Customer Name', required: true, hints: ['name', 'customer', 'customername', 'party'] },
+    { key: 'phone', label: 'Phone', hints: ['phone', 'mobile', 'tel', 'contact'] },
+    { key: 'email', label: 'Email', hints: ['email', 'mail'] },
+    { key: 'balanceDue', label: 'Balance Due', hints: ['balancedue', 'balance', 'due', 'opening', 'udhaaro'] },
+    { key: 'creditLimit', label: 'Credit Limit', hints: ['creditlimit', 'limit'] },
+    { key: 'notes', label: 'Notes', hints: ['notes', 'address', 'remarks'] },
+  ],
+  suppliers: [
+    { key: 'name', label: 'Supplier Name', required: true, hints: ['name', 'supplier', 'suppliername', 'vendor', 'company'] },
+    { key: 'contactPerson', label: 'Contact Person', hints: ['contactperson', 'contact', 'person'] },
+    { key: 'phone', label: 'Phone', hints: ['phone', 'mobile', 'tel'] },
+    { key: 'email', label: 'Email', hints: ['email', 'mail'] },
+    { key: 'leadTimeDays', label: 'Lead Time (Days)', hints: ['leadtimedays', 'leadtime', 'days'] },
+    { key: 'balanceOwed', label: 'Balance Owed', hints: ['balanceowed', 'balance', 'payable', 'opening'] },
+    { key: 'notes', label: 'Notes', hints: ['notes', 'address', 'remarks'] },
+  ],
+  purchases: [
+    { key: 'poNo', label: 'PO #', hints: ['pono', 'po', 'billno', 'invoice', 'ref'] },
+    { key: 'date', label: 'Date', hints: ['date', 'purchasedate'] },
+    { key: 'supplierName', label: 'Supplier', required: true, hints: ['supplier', 'suppliername', 'vendor', 'party'] },
+    { key: 'sku', label: 'SKU', hints: ['sku', 'code'] },
+    { key: 'productName', label: 'Product Name', required: true, hints: ['productname', 'product', 'item', 'description'] },
+    { key: 'qty', label: 'Qty', required: true, hints: ['qty', 'quantity', 'units'] },
+    { key: 'unitCost', label: 'Unit Cost', required: true, hints: ['unitcost', 'cost', 'rate', 'price'] },
+    { key: 'vatMode', label: 'VAT Mode', hints: ['vatmode', 'vat', 'taxmode'] },
+    { key: 'status', label: 'Status', hints: ['status', 'state'] },
+    { key: 'paymentStatus', label: 'Payment Status', hints: ['paymentstatus', 'paid', 'payment'] },
+  ],
 };
 
 function parseNum(v: string | undefined, fallback = 0): number {
@@ -61,6 +121,9 @@ interface ExcelImportModalProps {
   onImportProducts: (rows: ProductInput[]) => Promise<void>;
   onImportSales: (rows: SaleInput[]) => Promise<void>;
   onImportExpenses: (rows: ExpenseInput[]) => Promise<void>;
+  onImportCustomers?: (rows: CustomerInput[]) => Promise<void>;
+  onImportSuppliers?: (rows: SupplierInput[]) => Promise<void>;
+  onImportPurchases?: (rows: PurchaseInput[]) => Promise<void>;
   onClose: () => void;
 }
 
@@ -68,8 +131,12 @@ export function ExcelImportModal({
   onImportProducts,
   onImportSales,
   onImportExpenses,
+  onImportCustomers,
+  onImportSuppliers,
+  onImportPurchases,
   onClose,
 }: ExcelImportModalProps) {
+  const { t } = useLanguage();
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [target, setTarget] = useState<ImportTarget>('inventory');
   const [parsed, setParsed] = useState<ParsedWorkbook | null>(null);
@@ -77,6 +144,15 @@ export function ExcelImportModal({
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState('');
+
+  const availableTargets: ImportTarget[] = [
+    'inventory',
+    'sales',
+    'expenses',
+    ...(onImportCustomers ? (['customers'] as const) : []),
+    ...(onImportSuppliers ? (['suppliers'] as const) : []),
+    ...(onImportPurchases ? (['purchases'] as const) : []),
+  ];
 
   const buildAutoMapping = (headers: string[], tgt: ImportTarget) => {
     const next: Record<string, string> = {};
@@ -91,7 +167,7 @@ export function ExcelImportModal({
     try {
       const wb = await parseExcelFile(file);
       if (wb.sheetNames.length === 0) {
-        setError('This file contains no readable sheets.');
+        setError(t('यो फाइलमा कुनै पठनीय पाना छैन।', 'This file contains no readable sheets.'));
         return;
       }
       const first = wb.sheetNames[0];
@@ -99,7 +175,12 @@ export function ExcelImportModal({
       setActiveSheetName(first);
       setMapping(buildAutoMapping(wb.sheets[first].headers, target));
     } catch {
-      setError('Could not read the uploaded spreadsheet. Please use a valid .xlsx, .xls, or .csv file.');
+      setError(
+        t(
+          'फाइल पढ्न सकिएन। कृपया मान्य .xlsx, .xls, वा .csv फाइल अपलोड गर्नुहोस्।',
+          'Could not read the uploaded spreadsheet. Please use a valid .xlsx, .xls, or .csv file.'
+        )
+      );
     }
   };
 
@@ -124,7 +205,12 @@ export function ExcelImportModal({
     setError('');
     const missingReq = TARGET_FIELDS[target].filter((f) => f.required && !mapping[f.key]);
     if (missingReq.length > 0) {
-      setError(`Please map required column(s): ${missingReq.map((f) => f.label).join(', ')}`);
+      setError(
+        t(
+          `अनिवार्य स्तम्भ जोड्नुहोस्: ${missingReq.map((f) => f.label).join(', ')}`,
+          `Please map required column(s): ${missingReq.map((f) => f.label).join(', ')}`
+        )
+      );
       return;
     }
 
@@ -167,7 +253,7 @@ export function ExcelImportModal({
           };
         });
         await onImportSales(payload);
-      } else {
+      } else if (target === 'expenses') {
         const payload: ExpenseInput[] = rows.map((r, i) => {
           const catRaw = r[mapping.category] ?? 'Other';
           const pmRaw = r[mapping.paymentMethod] ?? 'Cash';
@@ -184,10 +270,73 @@ export function ExcelImportModal({
           };
         });
         await onImportExpenses(payload);
+      } else if (target === 'customers' && onImportCustomers) {
+        const payload: CustomerInput[] = rows.map((r, i) => {
+          const limit = parseNum(r[mapping.creditLimit], 0);
+          return {
+            name: r[mapping.name] || `Customer ${i + 1}`,
+            phone: r[mapping.phone] || '',
+            email: r[mapping.email] || '',
+            balanceDue: Math.max(0, parseNum(r[mapping.balanceDue], 0)),
+            creditLimit: limit > 0 ? limit : undefined,
+            notes: r[mapping.notes] || '',
+          };
+        });
+        await onImportCustomers(payload);
+      } else if (target === 'suppliers' && onImportSuppliers) {
+        const payload: SupplierInput[] = rows.map((r, i) => ({
+          name: r[mapping.name] || `Supplier ${i + 1}`,
+          contactPerson: r[mapping.contactPerson] || '',
+          phone: r[mapping.phone] || '',
+          email: r[mapping.email] || '',
+          leadTimeDays: Math.max(0, parseNum(r[mapping.leadTimeDays], 3)),
+          balanceOwed: Math.max(0, parseNum(r[mapping.balanceOwed], 0)),
+          notes: r[mapping.notes] || '',
+        }));
+        await onImportSuppliers(payload);
+      } else if (target === 'purchases' && onImportPurchases) {
+        const payload: PurchaseInput[] = rows.map((r, i) => {
+          const rawVat = (r[mapping.vatMode] ?? 'none').toLowerCase();
+          const vatMode: PurchaseVatMode =
+            rawVat === 'inclusive' || rawVat === 'incl'
+              ? 'inclusive'
+              : rawVat === 'exclusive' || rawVat === 'excl'
+              ? 'exclusive'
+              : 'none';
+          const stRaw = r[mapping.status] ?? 'Received';
+          const pmRaw = r[mapping.paymentStatus] ?? 'Paid';
+          const status: PurchaseStatus =
+            PURCHASE_STATUSES.find((s) => s.toLowerCase() === stRaw.toLowerCase()) ?? 'Received';
+          const paymentStatus: PaymentStatus =
+            PAYMENT_STATUSES.find((p) => p.toLowerCase() === pmRaw.toLowerCase()) ?? 'Paid';
+          const qty = Math.max(0.01, parseNum(r[mapping.qty], 1));
+          const unitCost = Math.max(0, parseNum(r[mapping.unitCost], 0));
+          return {
+            poNo: r[mapping.poNo] || `PO-I${Date.now().toString().slice(-4)}-${i + 1}`,
+            date: r[mapping.date] || todayIso(),
+            supplierName: r[mapping.supplierName] || 'Supplier',
+            productId: '',
+            sku: r[mapping.sku] || 'IMPORT',
+            productName: r[mapping.productName] || 'Imported Item',
+            qty,
+            unitCost,
+            totalCost: qty * unitCost,
+            status,
+            paymentStatus,
+            vatMode,
+            vatRate: vatMode === 'none' ? 0 : 13,
+          };
+        });
+        await onImportPurchases(payload);
       }
       onClose();
     } catch {
-      setError('Failed to import rows. Please check the data format and try again.');
+      setError(
+        t(
+          'डेटा आयात गर्न सकिएन। कृपया ढाँचा जाँच गरेर फेरि प्रयास गर्नुहोस्।',
+          'Failed to import rows. Please check the data format and try again.'
+        )
+      );
     } finally {
       setImporting(false);
     }
@@ -196,10 +345,12 @@ export function ExcelImportModal({
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
       <div className="bg-white border border-slate-200 rounded-lg w-full max-w-2xl max-h-[90vh] flex flex-col shadow-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
           <div className="flex items-center gap-2">
             <FileSpreadsheet className="w-4 h-4 text-[#107c41]" />
-            <h2 className="text-sm font-semibold text-slate-900">Import Excel / CSV Spreadsheet</h2>
+            <h2 className="text-sm font-semibold text-slate-900">
+              {t('Excel / CSV थोक आयात', 'Bulk Excel / CSV Import')}
+            </h2>
           </div>
           <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700">
             <X className="w-4 h-4" />
@@ -208,18 +359,18 @@ export function ExcelImportModal({
 
         <div className="flex-1 overflow-auto p-5 space-y-5 text-xs">
           {/* Destination selector */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-md">
-              {(['inventory', 'sales', 'expenses'] as ImportTarget[]).map((t) => (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 border border-slate-200 rounded-md">
+              {availableTargets.map((key) => (
                 <button
-                  key={t}
+                  key={key}
                   type="button"
-                  onClick={() => handleTargetChange(t)}
-                  className={`px-3 py-1.5 rounded text-xs font-medium capitalize transition-colors ${
-                    target === t ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                  onClick={() => handleTargetChange(key)}
+                  className={`px-2.5 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap ${
+                    target === key ? 'bg-white text-[#0d6835] font-semibold shadow-sm' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {t}
+                  {t(TARGET_LABELS[key].ne, TARGET_LABELS[key].en)}
                 </button>
               ))}
             </div>
@@ -229,25 +380,34 @@ export function ExcelImportModal({
               className="inline-flex items-center gap-1.5 text-xs font-medium text-[#107c41] hover:underline"
             >
               <FileDown className="w-3.5 h-3.5" />
-              Download {target} template (.xlsx)
+              {t(
+                `${TARGET_LABELS[target].ne} टेम्प्लेट डाउनलोड (.xlsx)`,
+                `Download ${TARGET_LABELS[target].en} template (.xlsx)`
+              )}
             </button>
           </div>
 
-          {/* Dropzone */}
           {!parsed ? (
             <div
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
                 const file = e.dataTransfer.files[0];
-                if (file) handleFile(file);
+                if (file) void handleFile(file);
               }}
               onClick={() => fileRef.current?.click()}
               className="border-2 border-dashed border-slate-300 hover:border-[#107c41] bg-slate-50 rounded-lg p-10 text-center cursor-pointer transition-colors"
             >
               <Upload className="w-7 h-7 text-slate-400 mx-auto mb-3" />
-              <p className="text-sm font-medium text-slate-800">Drop your Excel or CSV file here</p>
-              <p className="text-xs text-slate-500 mt-1">Supports .xlsx, .xls, and .csv up to 400 rows per batch</p>
+              <p className="text-sm font-medium text-slate-800">
+                {t('यहाँ Excel वा CSV फाइल ड्रप गर्नुहोस्', 'Drop your Excel or CSV file here')}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                {t(
+                  '.xlsx, .xls, र .csv — एकपटकमा ४०० पङ्क्ति सम्म',
+                  'Supports .xlsx, .xls, and .csv up to 400 rows per batch'
+                )}
+              </p>
               <input
                 ref={fileRef}
                 type="file"
@@ -255,7 +415,7 @@ export function ExcelImportModal({
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
-                  if (file) handleFile(file);
+                  if (file) void handleFile(file);
                 }}
               />
             </div>
@@ -288,14 +448,15 @@ export function ExcelImportModal({
                     onClick={() => setParsed(null)}
                     className="text-xs text-slate-500 hover:text-slate-900 underline"
                   >
-                    Change file
+                    {t('फाइल बदल्नुहोस्', 'Change file')}
                   </button>
                 </div>
               </div>
 
-              {/* Column mapping */}
               <div>
-                <p className="font-semibold text-slate-800 mb-2">Map spreadsheet columns</p>
+                <p className="font-semibold text-slate-800 mb-2">
+                  {t('स्तम्भहरू मिलाउनुहोस्', 'Map spreadsheet columns')}
+                </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {TARGET_FIELDS[target].map((f) => (
                     <div key={f.key} className="flex items-center justify-between gap-2">
@@ -308,7 +469,7 @@ export function ExcelImportModal({
                         onChange={(e) => setMapping({ ...mapping, [f.key]: e.target.value })}
                         className="w-44 px-2 py-1.5 bg-white border border-slate-200 rounded focus:border-[#107c41] outline-none"
                       >
-                        <option value="">— Skip —</option>
+                        <option value="">{t('— छोड्नुहोस् —', '— Skip —')}</option>
                         {(currentSheet?.headers ?? []).map((h) => (
                           <option key={h} value={h}>
                             {h}
@@ -320,10 +481,11 @@ export function ExcelImportModal({
                 </div>
               </div>
 
-              {/* Row preview */}
               {currentSheet && currentSheet.rows.length > 0 && (
                 <div>
-                  <p className="font-semibold text-slate-800 mb-1.5">Preview (first 4 rows)</p>
+                  <p className="font-semibold text-slate-800 mb-1.5">
+                    {t('पूर्वदृश्य (पहिलो ४ पङ्क्ति)', 'Preview (first 4 rows)')}
+                  </p>
                   <div className="overflow-x-auto border border-slate-200 rounded-md">
                     <table className="w-full text-[11px] border-collapse">
                       <thead>
@@ -331,7 +493,10 @@ export function ExcelImportModal({
                           {TARGET_FIELDS[target]
                             .filter((f) => mapping[f.key])
                             .map((f) => (
-                              <th key={f.key} className="px-2.5 py-1.5 text-left font-medium whitespace-nowrap border-r border-slate-200 last:border-r-0">
+                              <th
+                                key={f.key}
+                                className="px-2.5 py-1.5 text-left font-medium whitespace-nowrap border-r border-slate-200 last:border-r-0"
+                              >
                                 {f.label}
                               </th>
                             ))}
@@ -343,7 +508,10 @@ export function ExcelImportModal({
                             {TARGET_FIELDS[target]
                               .filter((f) => mapping[f.key])
                               .map((f) => (
-                                <td key={f.key} className="px-2.5 py-1.5 whitespace-nowrap max-w-[160px] truncate border-r border-slate-200 last:border-r-0">
+                                <td
+                                  key={f.key}
+                                  className="px-2.5 py-1.5 whitespace-nowrap max-w-[160px] truncate border-r border-slate-200 last:border-r-0"
+                                >
                                   {r[mapping[f.key]]}
                                 </td>
                               ))}
@@ -358,7 +526,9 @@ export function ExcelImportModal({
           )}
 
           {error && (
-            <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">{error}</p>
+            <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+              {error}
+            </p>
           )}
         </div>
 
@@ -368,7 +538,7 @@ export function ExcelImportModal({
             onClick={onClose}
             className="px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-200 rounded-md"
           >
-            Cancel
+            {t('रद्द', 'Cancel')}
           </button>
           <button
             type="button"
@@ -376,7 +546,12 @@ export function ExcelImportModal({
             onClick={handleImport}
             className="px-4 py-2 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-50 rounded-md"
           >
-            {importing ? 'Importing...' : `Import ${Math.min(400, currentSheet?.rows.length ?? 0)} Rows`}
+            {importing
+              ? t('आयात हुँदै...', 'Importing...')
+              : t(
+                  `${Math.min(400, currentSheet?.rows.length ?? 0)} पङ्क्ति आयात गर्नुहोस्`,
+                  `Import ${Math.min(400, currentSheet?.rows.length ?? 0)} Rows`
+                )}
           </button>
         </div>
       </div>

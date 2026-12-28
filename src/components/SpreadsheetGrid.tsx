@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { ArrowUpDown, ArrowUp, ArrowDown, Trash2 } from 'lucide-react';
 import { colIndexToLetter } from '../lib/formulaEngine';
+import { useLanguage } from '../context/LanguageContext';
 
 export interface GridColumn<T> {
   key: string;
@@ -50,6 +51,7 @@ export function SpreadsheetGrid<T extends { id: string }>({
   emptyDescription,
   emptyAction,
 }: SpreadsheetGridProps<T>) {
+  const { t } = useLanguage();
   const [selected, setSelected] = useState<{ r: number; c: number } | null>(null);
   const [editing, setEditing] = useState<{ r: number; c: number; draft: string } | null>(null);
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null);
@@ -229,7 +231,7 @@ export function SpreadsheetGrid<T extends { id: string }>({
             })}
             {hasActionsColumn && (
               <th className="w-24 border-b border-slate-200 px-2 py-2 text-center text-xs font-semibold text-slate-600 whitespace-nowrap">
-                Actions
+                {t('कार्य', 'Actions')}
               </th>
             )}
           </tr>
@@ -267,7 +269,11 @@ export function SpreadsheetGrid<T extends { id: string }>({
                         }
                       }}
                       onKeyDown={(e) => handleKeyDown(e, rIdx, cIdx)}
-                      title={col.editable && onEditCell ? 'Double-click or press Enter to edit' : undefined}
+                      title={
+                        col.editable && onEditCell
+                          ? t('सम्पादन गर्न डबल-क्लिक वा Enter थिच्नुहोस्', 'Double-click or press Enter to edit')
+                          : undefined
+                      }
                       className={`border-r border-slate-200 px-3 py-1.5 outline-none whitespace-nowrap max-w-[280px] truncate ${
                         col.align === 'right'
                           ? 'text-right'
@@ -337,8 +343,8 @@ export function SpreadsheetGrid<T extends { id: string }>({
                         <button
                           type="button"
                           onClick={() => onDeleteRow(row)}
-                          aria-label="Delete row"
-                          title="Delete row"
+                          aria-label={t('पङ्क्ति हटाउनुहोस्', 'Delete row')}
+                          title={t('पङ्क्ति हटाउनुहोस्', 'Delete row')}
                           className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />

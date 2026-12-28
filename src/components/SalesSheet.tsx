@@ -43,6 +43,7 @@ import { ActiveCellInfo, GridColumn, SpreadsheetGrid } from './SpreadsheetGrid';
 import { BillPreview } from './BillPreview';
 import { CameraQrScannerModal } from './CameraQrScannerModal';
 import { DualDatePicker } from './DualDatePicker';
+import { useLanguage } from '../context/LanguageContext';
 
 interface SalesSheetProps {
   currency: CurrencyCode;
@@ -81,12 +82,15 @@ export function SalesSheet({
   onOpenNewSale,
   onActiveCellChange,
 }: SalesSheetProps) {
+  const { t } = useLanguage();
   const effectiveTemplate = billTemplate ?? createDefaultBillTemplate(shopName);
   const [activeTab, setActiveTab] = useState<'invoices' | 'returns'>('invoices');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | SaleStatus>('all');
   const [receiptInvoiceNo, setReceiptInvoiceNo] = useState<string | null>(null);
   const [returnInvoiceNo, setReturnInvoiceNo] = useState<string | null>(null);
+  const [previewPaper, setPreviewPaper] = useState<'A4' | '80mm' | '58mm' | null>(null);
+  const [compactThermal, setCompactThermal] = useState(false);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -124,26 +128,39 @@ export function SalesSheet({
     );
   }, [salesReturns, search]);
 
+  const labelSaleStatus = (s: SaleStatus) => {
+    switch (s) {
+      case 'Paid':
+        return t('तिरेको', 'Paid');
+      case 'Partial':
+        return t('आंशिक', 'Partial');
+      case 'Pending':
+        return t('बाँकी', 'Pending');
+      case 'Voided':
+        return t('रद्द', 'Voided');
+    }
+  };
+
   const columns: GridColumn<Sale>[] = useMemo(
     () => [
-      { key: 'invoiceNo', header: 'Invoice #', mono: true, getValue: (r) => r.invoiceNo },
+      { key: 'invoiceNo', header: t('बिल #', 'Invoice #'), mono: true, getValue: (r) => r.invoiceNo },
       {
         key: 'date',
-        header: dateMode === 'bs' ? 'Date (BS)' : 'Date',
+        header: dateMode === 'bs' ? t('मिति (BS)', 'Date (BS)') : t('मिति', 'Date'),
         mono: true,
         getValue: (r) => formatDisplayDate(r.date, dateMode),
       },
       {
         key: 'customerName',
-        header: 'Customer',
+        header: t('ग्राहक', 'Customer'),
         getValue: (r) => r.customerName,
-        summary: (rows) => `${rows.filter((x) => x.status !== 'Voided').length} active`,
+        summary: (rows) => `${rows.filter((x) => x.status !== 'Voided').length} ${t('सक्रिय', 'active')}`,
       },
       { key: 'sku', header: 'SKU', mono: true, getValue: (r) => r.sku },
-      { key: 'productName', header: 'Product', getValue: (r) => r.productName },
+      { key: 'productName', header: t('सामान', 'Product'), getValue: (r) => r.productName },
       {
         key: 'qty',
-        header: 'Qty',
+        header: t('परिमाण', 'Qty'),
         mono: true,
         align: 'right',
         getValue: (r) => r.qty,
@@ -151,7 +168,7 @@ export function SalesSheet({
       },
       {
         key: 'unitPrice',
-        header: 'Unit Price',
+        header: t('दर', 'Unit Price'),
         mono: true,
         align: 'right',
         getValue: (r) => r.unitPrice,
@@ -159,7 +176,7 @@ export function SalesSheet({
       },
       {
         key: 'discount',
-        header: 'Discount',
+        header: t('छुट', 'Discount'),
         mono: true,
         align: 'right',
         getValue: (r) => r.discount,
@@ -167,7 +184,7 @@ export function SalesSheet({
       },
       {
         key: 'taxAmount',
-        header: 'Tax',
+        header: t('भ्याट / कर', 'Tax'),
         mono: true,
         align: 'right',
         getValue: (r) => r.taxAmount,
@@ -175,7 +192,7 @@ export function SalesSheet({
       },
       {
         key: 'totalAmount',
-        header: 'Total',
+        header: t('जम्मा', 'Total'),
         mono: true,
         align: 'right',
         getValue: (r) => r.totalAmount,
@@ -193,7 +210,7 @@ export function SalesSheet({
       },
       {
         key: 'grossProfit',
-        header: 'Gross Profit',
+        header: t('कुल नाफा', 'Gross Profit'),
         mono: true,
         align: 'right',
         getValue: (r) => r.grossProfit,
@@ -210,7 +227,7 @@ export function SalesSheet({
       },
       {
         key: 'paymentMethod',
-        header: 'Payment',
+        header: t('भुक्तानी', 'Payment'),
         editable: true,
         type: 'select',
         options: PAYMENT_METHODS,
@@ -218,25 +235,25 @@ export function SalesSheet({
       },
       {
         key: 'status',
-        header: 'Status',
+        header: t('अवस्था', 'Status'),
         editable: true,
         type: 'select',
         options: SALE_STATUSES,
         align: 'center',
         getValue: (r) => r.status,
         format: (v) => {
-          const s = String(v);
+          const s = String(v) as SaleStatus;
           const cls =
             s === 'Paid'
               ? 'text-emerald-700 font-medium'
               : s === 'Voided'
               ? 'text-red-700 font-medium'
               : 'text-amber-700 font-medium';
-          return <span className={`text-xs ${cls}`}>{s}</span>;
+          return <span className={`text-xs ${cls}`}>{labelSaleStatus(s)}</span>;
         },
       },
     ],
-    [currency, dateMode]
+    [currency, dateMode, t]
   );
 
   const handleEditCell = async (row: Sale, key: string, nextValue: string) => {
@@ -274,8 +291,8 @@ export function SalesSheet({
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-white">
-      <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="px-3 sm:px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <div className="inline-flex items-center p-0.5 bg-slate-200/70 rounded-md text-xs">
             <button
               type="button"
@@ -284,7 +301,7 @@ export function SalesSheet({
                 activeTab === 'invoices' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Sales Invoices
+              {t('बिक्री बिलहरू', 'Sales Invoices')}
             </button>
             <button
               type="button"
@@ -293,21 +310,25 @@ export function SalesSheet({
                 activeTab === 'returns' ? 'bg-white text-rose-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Returns / Credit Notes ({salesReturns.length})
+              {t('बिक्री फिर्ता / क्रेडिट नोट', 'Returns / Credit Notes')} ({salesReturns.length})
             </button>
           </div>
-          <div className="relative">
+          <div className="relative flex-1 sm:flex-none min-w-[180px]">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={activeTab === 'invoices' ? 'Search invoice, customer, SKU...' : 'Search credit note, invoice...'}
-              className="pl-8 pr-3 py-1.5 w-56 text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
+              placeholder={
+                activeTab === 'invoices'
+                  ? t('बिल, ग्राहक, SKU खोज्नुहोस्...', 'Search invoice, customer, SKU...')
+                  : t('क्रेडिट नोट, बिल खोज्नुहोस्...', 'Search credit note, invoice...')
+              }
+              className="pl-8 pr-3 py-1.5 w-full sm:w-56 text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
             />
           </div>
           {activeTab === 'invoices' && (
-            <div className="inline-flex items-center p-0.5 bg-slate-200/70 rounded-md text-xs">
+            <div className="inline-flex items-center p-0.5 bg-slate-200/70 rounded-md text-xs overflow-x-auto max-w-full">
               {(['all', ...SALE_STATUSES] as const).map((st) => (
                 <button
                   key={st}
@@ -317,13 +338,13 @@ export function SalesSheet({
                     statusFilter === st ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {st === 'all' ? 'All' : st}
+                  {st === 'all' ? t('सबै', 'All') : labelSaleStatus(st)}
                 </button>
               ))}
             </div>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {activeTab === 'invoices' && (
             <>
               <button
@@ -347,10 +368,10 @@ export function SalesSheet({
           <button
             type="button"
             onClick={onOpenNewSale}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
-            New Sale
+            {t('नयाँ बिक्री बिल', 'New Sale')}
           </button>
         </div>
       </div>
@@ -369,8 +390,8 @@ export function SalesSheet({
                 <button
                   type="button"
                   onClick={() => setReturnInvoiceNo(row.invoiceNo)}
-                  title="Sales return / Credit Note"
-                  aria-label="Sales return"
+                  title={t('बिक्री फिर्ता / क्रेडिट नोट', 'Sales return / Credit Note')}
+                  aria-label={t('बिक्री फिर्ता', 'Sales return')}
                   className="p-1.5 text-slate-400 hover:text-rose-700 hover:bg-rose-50 rounded transition-colors"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
@@ -379,8 +400,8 @@ export function SalesSheet({
               <button
                 type="button"
                 onClick={() => setReceiptInvoiceNo(row.invoiceNo)}
-                title="View printable multi-item bill"
-                aria-label="View bill"
+                title={t('प्रिन्ट बिल हेर्नुहोस्', 'View printable multi-item bill')}
+                aria-label={t('बिल हेर्नुहोस्', 'View bill')}
                 className="p-1.5 text-slate-400 hover:text-[#107c41] hover:bg-[#e6f4ec] rounded transition-colors"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -388,15 +409,18 @@ export function SalesSheet({
             </div>
           )}
           onActiveCellChange={onActiveCellChange}
-          emptyTitle="No sales recorded yet"
-          emptyDescription="Create a multi-item sale invoice to deduct stock, track Udhaaro dues, calculate VAT and gross profit, and update your Daybook."
+          emptyTitle={t('कुनै बिक्री अभिलेख छैन', 'No sales recorded yet')}
+          emptyDescription={t(
+            'स्टक घटाउन, उधारो ट्र्याक गर्न, भ्याट र नाफा हिसाब गर्न नयाँ बिक्री बिल बनाउनुहोस्।',
+            'Create a multi-item sale invoice to deduct stock, track Udhaaro dues, calculate VAT and gross profit, and update your Daybook.'
+          )}
           emptyAction={
             <button
               type="button"
               onClick={onOpenNewSale}
               className="px-4 py-2 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
             >
-              Record First Sale
+              {t('पहिलो बिक्री दर्ता गर्नुहोस्', 'Record First Sale')}
             </button>
           }
         />
@@ -406,9 +430,14 @@ export function SalesSheet({
             <div className="h-full flex items-center justify-center p-10 text-center">
               <div className="max-w-sm">
                 <RotateCcw className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                <p className="text-sm font-semibold text-slate-900">No sales returns recorded yet</p>
+                <p className="text-sm font-semibold text-slate-900">
+                  {t('कुनै बिक्री फिर्ता अभिलेख छैन', 'No sales returns recorded yet')}
+                </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Switch to Sales Invoices and click the return icon next to any bill to issue a Credit Note, restore stock, and adjust Udhaaro or cash.
+                  {t(
+                    'बिक्री बिलहरू ट्याबमा गएर बिल छेउको फिर्ता आइकन क्लिक गरी क्रेडिट नोट जारी गर्नुहोस्।',
+                    'Switch to Sales Invoices and click the return icon next to any bill to issue a Credit Note, restore stock, and adjust Udhaaro or cash.'
+                  )}
                 </p>
               </div>
             </div>
@@ -416,15 +445,15 @@ export function SalesSheet({
             <table className="w-full min-w-[820px] border-collapse text-xs">
               <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600">
                 <tr>
-                  <th className="px-3 py-2 text-left font-semibold">Credit Note #</th>
-                  <th className="px-3 py-2 text-left font-semibold">Date</th>
-                  <th className="px-3 py-2 text-left font-semibold">Orig. Invoice</th>
-                  <th className="px-3 py-2 text-left font-semibold">Customer</th>
-                  <th className="px-3 py-2 text-left font-semibold">Returned Items</th>
-                  <th className="px-3 py-2 text-left font-semibold">Refund Method</th>
-                  <th className="px-3 py-2 text-left font-semibold">Reason</th>
-                  <th className="px-3 py-2 text-right font-semibold">Total Refund</th>
-                  <th className="w-12 px-2 py-2 text-center font-semibold">Del</th>
+                  <th className="px-3 py-2 text-left font-semibold">{t('क्रेडिट नोट #', 'Credit Note #')}</th>
+                  <th className="px-3 py-2 text-left font-semibold">{t('मिति', 'Date')}</th>
+                  <th className="px-3 py-2 text-left font-semibold">{t('मूल बिल #', 'Orig. Invoice')}</th>
+                  <th className="px-3 py-2 text-left font-semibold">{t('ग्राहक', 'Customer')}</th>
+                  <th className="px-3 py-2 text-left font-semibold">{t('फिर्ता सामान', 'Returned Items')}</th>
+                  <th className="px-3 py-2 text-left font-semibold">{t('फिर्ता माध्यम', 'Refund Method')}</th>
+                  <th className="px-3 py-2 text-left font-semibold">{t('कारण', 'Reason')}</th>
+                  <th className="px-3 py-2 text-right font-semibold">{t('जम्मा फिर्ता', 'Total Refund')}</th>
+                  <th className="w-12 px-2 py-2 text-center font-semibold">{t('मेटाउने', 'Del')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -453,8 +482,8 @@ export function SalesSheet({
                           type="button"
                           onClick={() => onDeleteSalesReturn(r)}
                           className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded"
-                          title="Delete credit note record"
-                          aria-label="Delete credit note"
+                          title={t('क्रेडिट नोट मेटाउनुहोस्', 'Delete credit note record')}
+                          aria-label={t('क्रेडिट नोट मेटाउनुहोस्', 'Delete credit note')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -466,7 +495,7 @@ export function SalesSheet({
               <tfoot className="sticky bottom-0 bg-slate-100 border-t border-slate-300 font-semibold">
                 <tr>
                   <td colSpan={7} className="px-3 py-2 text-slate-700">
-                    {filteredReturns.length} credit note{filteredReturns.length === 1 ? '' : 's'}
+                    {filteredReturns.length} {t('क्रेडिट नोट', filteredReturns.length === 1 ? 'credit note' : 'credit notes')}
                   </td>
                   <td className="px-3 py-2 text-right font-mono tabular-nums text-rose-700">
                     {formatMoney(filteredReturns.reduce((a, r) => a + r.totalRefund, 0), currency)}
@@ -482,21 +511,55 @@ export function SalesSheet({
       {receiptInvoiceNo && receiptLines.length > 0 && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4 overflow-auto">
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-2xl shadow-xl overflow-hidden my-auto">
-            <div className="no-print px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <div className="no-print px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
               <span className="text-xs font-semibold text-slate-700">
-                Bill Preview · {receiptInvoiceNo} ({receiptLines.length} item{receiptLines.length === 1 ? '' : 's'} · {effectiveTemplate.paperSize})
+                {t('बिल पूर्वावलोकन', 'Bill Preview')} · {receiptInvoiceNo} ({receiptLines.length} {t('सामान', receiptLines.length === 1 ? 'item' : 'items')})
               </span>
-              <button type="button" onClick={() => setReceiptInvoiceNo(null)} className="p-1 text-slate-400 hover:text-slate-700">
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <div className="inline-flex p-0.5 bg-slate-200/80 rounded text-[10.5px] font-semibold">
+                  {(['A4', '80mm', '58mm'] as const).map((sz) => {
+                    const active = (previewPaper ?? effectiveTemplate.paperSize) === sz;
+                    return (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => setPreviewPaper(sz)}
+                        className={`px-2 py-0.5 rounded transition-colors ${
+                          active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {sz}
+                      </button>
+                    );
+                  })}
+                </div>
+                {(previewPaper ?? effectiveTemplate.paperSize) !== 'A4' && (
+                  <label className="inline-flex items-center gap-1 text-[10.5px] font-medium text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={compactThermal}
+                      onChange={(e) => setCompactThermal(e.target.checked)}
+                      className="accent-[#107c41]"
+                    />
+                    {t('कम्प्याक्ट', 'Compact')}
+                  </label>
+                )}
+                <button type="button" onClick={() => setReceiptInvoiceNo(null)} className="p-1 text-slate-400 hover:text-slate-700">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
             <div className="p-6 bg-slate-50 overflow-auto max-h-[75vh] print:p-0 print:bg-white print:max-h-none">
               <BillPreview
-                template={effectiveTemplate}
+                template={{
+                  ...effectiveTemplate,
+                  paperSize: previewPaper ?? effectiveTemplate.paperSize,
+                }}
                 sales={receiptLines}
                 customer={customers.find((c) => c.name === receiptLines[0].customerName)}
                 currency={currency}
                 dateMode={dateMode}
+                compactThermal={compactThermal}
               />
             </div>
             <div className="no-print px-4 py-3 bg-white border-t border-slate-200 flex items-center justify-end gap-2">
@@ -505,7 +568,7 @@ export function SalesSheet({
                 onClick={() => setReceiptInvoiceNo(null)}
                 className="px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-md"
               >
-                Close
+                {t('बन्द', 'Close')}
               </button>
               <button
                 type="button"
@@ -513,7 +576,7 @@ export function SalesSheet({
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
               >
                 <Printer className="w-3.5 h-3.5" />
-                Print Bill
+                {t('बिल प्रिन्ट गर्नुहोस्', 'Print Bill')}
               </button>
             </div>
           </div>
@@ -563,6 +626,7 @@ function SalesReturnModal({
   onSubmit,
   onClose,
 }: SalesReturnModalProps) {
+  const { t } = useLanguage();
   const customerName = lines[0]?.customerName ?? 'Walk-in Customer';
   const linkedCustomer = customers.find((c) => c.name === customerName);
 
@@ -652,10 +716,13 @@ function SalesReturnModal({
           <div>
             <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
               <RotateCcw className="w-4 h-4 text-rose-700" />
-              Sales Return / Credit Note · {invoiceNo}
+              {t('बिक्री फिर्ता / क्रेडिट नोट', 'Sales Return / Credit Note')} · {invoiceNo}
             </h2>
             <p className="text-[11px] text-slate-600">
-              Restores stock automatically and adjusts {customerName}&apos;s Udhaaro or refunds cash/wallet.
+              {t(
+                `स्टक स्वतः थपिन्छ र ${customerName} को उधारो समायोजन वा नगद/वालेट फिर्ता हुन्छ।`,
+                `Restores stock automatically and adjusts ${customerName}'s Udhaaro or refunds cash/wallet.`
+              )}
             </p>
           </div>
           <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700">
@@ -673,7 +740,7 @@ function SalesReturnModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Credit Note #</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('क्रेडिट नोट #', 'Credit Note #')}</label>
               <input
                 type="text"
                 required
@@ -683,7 +750,7 @@ function SalesReturnModal({
               />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">फिर्ता मिति (BS / AD)</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('फिर्ता मिति (BS / AD)', 'Return Date (BS / AD)')}</label>
               <DualDatePicker
                 value={date}
                 onChange={setDate}
@@ -691,7 +758,7 @@ function SalesReturnModal({
               />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Customer</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('ग्राहक', 'Customer')}</label>
               <div className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-md text-slate-800 truncate">
                 {customerName}
                 {linkedCustomer && linkedCustomer.balanceDue > 0
@@ -705,10 +772,10 @@ function SalesReturnModal({
             <table className="w-full text-xs border-collapse">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                 <tr>
-                  <th className="px-3 py-2 text-left font-semibold">Product</th>
-                  <th className="px-2 py-2 text-right font-semibold w-20">Sold Qty</th>
-                  <th className="px-2 py-2 text-right font-semibold w-24">Return Qty</th>
-                  <th className="px-3 py-2 text-right font-semibold w-28">Refund</th>
+                  <th className="px-3 py-2 text-left font-semibold">{t('सामान', 'Product')}</th>
+                  <th className="px-2 py-2 text-right font-semibold w-20">{t('बिक्री परिमाण', 'Sold Qty')}</th>
+                  <th className="px-2 py-2 text-right font-semibold w-24">{t('फिर्ता परिमाण', 'Return Qty')}</th>
+                  <th className="px-3 py-2 text-right font-semibold w-28">{t('फिर्ता रकम', 'Refund')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -750,7 +817,7 @@ function SalesReturnModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Refund Method</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('फिर्ता माध्यम', 'Refund Method')}</label>
               <select
                 value={refundMethod}
                 onChange={(e) => setRefundMethod(e.target.value as RefundMethod)}
@@ -762,7 +829,7 @@ function SalesReturnModal({
               </select>
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Refund From Account</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('फिर्ता गर्ने खाता', 'Refund From Account')}</label>
               <select
                 value={selectedAccountId}
                 onChange={(e) => setSelectedAccountId(e.target.value)}
@@ -770,9 +837,9 @@ function SalesReturnModal({
                 className="w-full px-3 py-2 border border-slate-200 rounded-md bg-white disabled:bg-slate-100 focus:border-rose-600 outline-none"
               >
                 {refundMethod === 'Adjust Udhaaro' ? (
-                  <option value="">Reduces customer due balance</option>
+                  <option value="">{t('ग्राहकको बाँकी उधारो घटाउनेछ', 'Reduces customer due balance')}</option>
                 ) : accounts.length === 0 ? (
-                  <option value="">No account linked</option>
+                  <option value="">{t('कुनै खाता जोडिएको छैन', 'No account linked')}</option>
                 ) : (
                   accounts.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -783,11 +850,11 @@ function SalesReturnModal({
               </select>
             </div>
             <div className="sm:col-span-2">
-              <label className="block font-medium text-slate-700 mb-1">Return Reason / Notes</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('फिर्ता कारण / कैफियत', 'Return Reason / Notes')}</label>
               <input
                 type="text"
                 maxLength={240}
-                placeholder="e.g. Damaged item, expired batch, size exchange..."
+                placeholder={t('जस्तै: टुटफुट सामान, म्याद सकिएको ब्याच, साइज साट्ने...', 'e.g. Damaged item, expired batch, size exchange...')}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-200 rounded-md focus:border-rose-600 outline-none"
@@ -797,15 +864,15 @@ function SalesReturnModal({
 
           <div className="bg-slate-50 border border-slate-200 rounded-md p-3.5 space-y-1 font-mono tabular-nums text-xs">
             <div className="flex justify-between text-slate-600">
-              <span className="font-sans">Items Subtotal</span>
+              <span className="font-sans">{t('सामान उप-जम्मा', 'Items Subtotal')}</span>
               <span>{formatMoney(computed.subtotal, currency)}</span>
             </div>
             <div className="flex justify-between text-slate-600">
-              <span className="font-sans">VAT Reversed</span>
+              <span className="font-sans">{t('भ्याट फिर्ता', 'VAT Reversed')}</span>
               <span>{formatMoney(computed.taxAmount, currency)}</span>
             </div>
             <div className="flex justify-between text-sm font-bold text-rose-700 pt-1.5 border-t border-slate-200">
-              <span className="font-sans">Total Credit Note Refund</span>
+              <span className="font-sans">{t('जम्मा क्रेडिट नोट फिर्ता', 'Total Credit Note Refund')}</span>
               <span>{formatMoney(computed.totalRefund, currency)}</span>
             </div>
           </div>
@@ -816,14 +883,14 @@ function SalesReturnModal({
               onClick={onClose}
               className="px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-md"
             >
-              Cancel
+              {t('रद्द', 'Cancel')}
             </button>
             <button
               type="submit"
               disabled={saving || computed.totalRefund <= 0}
               className="px-4 py-2 text-xs font-semibold text-white bg-rose-700 hover:bg-rose-800 disabled:opacity-60 rounded-md"
             >
-              {saving ? 'Processing Return...' : 'Confirm Return & Restore Stock'}
+              {saving ? t('प्रक्रिया हुँदै...', 'Processing Return...') : t('फिर्ता पुष्टि र स्टक थप्नुहोस्', 'Confirm Return & Restore Stock')}
             </button>
           </div>
         </form>
@@ -887,6 +954,7 @@ export function NewSaleModal({
   onCreateMultiSale,
   onClose,
 }: NewSaleModalProps) {
+  const { t } = useLanguage();
   const [invoiceNo, setInvoiceNo] = useState(nextInvoiceNo);
   const [date, setDate] = useState(todayIso());
   const [selectedCustomer, setSelectedCustomer] = useState('Walk-in Customer');
@@ -1080,8 +1148,10 @@ export function NewSaleModal({
       <div className="bg-white border border-slate-200 rounded-lg w-full max-w-4xl shadow-xl overflow-hidden my-auto">
         <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">New Multi-Item Sale Invoice</h2>
-            <p className="text-[11px] text-slate-500">Add multiple products, apply wholesale/retail rates, VAT & Udhaaro balance.</p>
+            <h2 className="text-sm font-semibold text-slate-900">{t('नयाँ बहु-सामान बिक्री बिल', 'New Multi-Item Sale Invoice')}</h2>
+            <p className="text-[11px] text-slate-500">
+              {t('धेरै सामान थप्नुहोस्, खुद्रा/थोक दर, भ्याट र उधारो बाँकी लागू गर्नुहोस्।', 'Add multiple products, apply wholesale/retail rates, VAT & Udhaaro balance.')}
+            </p>
           </div>
           <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700">
             <X className="w-4 h-4" />
@@ -1105,7 +1175,7 @@ export function NewSaleModal({
           {/* Header fields */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Invoice #</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('बिल #', 'Invoice #')}</label>
               <input
                 type="text"
                 required
@@ -1115,35 +1185,35 @@ export function NewSaleModal({
               />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">बिल मिति (BS / AD)</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('बिल मिति (BS / AD)', 'Bill Date (BS / AD)')}</label>
               <DualDatePicker
                 value={date}
                 onChange={setDate}
               />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Customer</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('ग्राहक', 'Customer')}</label>
               <select
                 value={selectedCustomer}
                 onChange={(e) => setSelectedCustomer(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-200 rounded-md focus:border-[#107c41] outline-none bg-white"
               >
-                <option value="Walk-in Customer">Walk-in Customer</option>
+                <option value="Walk-in Customer">{t('सामान्य ग्राहक (Walk-in)', 'Walk-in Customer')}</option>
                 {customers.map((c) => (
                   <option key={c.id} value={c.name}>
                     {c.name}
                     {c.phone ? ` · ${c.phone}` : ''}
-                    {c.balanceDue > 0 ? ` (Due ${formatMoney(c.balanceDue, currency)})` : ''}
+                    {c.balanceDue > 0 ? ` (${t('बाँकी', 'Due')} ${formatMoney(c.balanceDue, currency)})` : ''}
                   </option>
                 ))}
-                <option value="__custom__">Other / Type Customer Name...</option>
+                <option value="__custom__">{t('अन्य / नाम लेख्नुहोस्...', 'Other / Type Customer Name...')}</option>
               </select>
               {selectedCustomer === '__custom__' && (
                 <input
                   type="text"
                   required
                   maxLength={100}
-                  placeholder="Enter customer name"
+                  placeholder={t('ग्राहकको नाम लेख्नुहोस्', 'Enter customer name')}
                   value={customCustomerName}
                   onChange={(e) => setCustomCustomerName(e.target.value)}
                   className="mt-2 w-full px-3 py-1.5 border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
@@ -1153,7 +1223,7 @@ export function NewSaleModal({
           </div>
 
           {/* Barcode / SKU quick add */}
-          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-md p-2">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 bg-slate-50 border border-slate-200 rounded-md p-2">
             <ScanBarcode className="w-4 h-4 text-slate-500 shrink-0 ml-1" />
             <input
               type="text"
@@ -1165,15 +1235,15 @@ export function NewSaleModal({
                   handleScanAdd();
                 }
               }}
-              placeholder="Scan barcode or type SKU / product name & press Enter to add..."
-              className="flex-1 bg-transparent text-xs outline-none text-slate-900 placeholder:text-slate-400"
+              placeholder={t('बारकोड स्क्यान गर्नुहोस् वा SKU / नाम लेख्नुहोस्...', 'Scan barcode or type SKU / product name & press Enter to add...')}
+              className="flex-1 min-w-[160px] bg-transparent text-xs outline-none text-slate-900 placeholder:text-slate-400"
             />
             <button
               type="button"
               onClick={() => handleScanAdd()}
-              className="px-2.5 py-1 text-xs font-medium text-[#0d6835] bg-[#e8f4ed] hover:bg-[#d7ebdf] rounded"
+              className="px-2.5 py-1 text-xs font-medium text-[#0d6835] bg-[#e8f4ed] hover:bg-[#d7ebdf] rounded whitespace-nowrap"
             >
-              Add Item
+              {t('सामान थप्नुहोस्', 'Add Item')}
             </button>
             <button
               type="button"
@@ -1181,7 +1251,7 @@ export function NewSaleModal({
               className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded whitespace-nowrap"
             >
               <Camera className="w-3.5 h-3.5" />
-              Scan QR
+              {t('QR स्क्यान', 'Scan QR')}
             </button>
           </div>
 
@@ -1190,12 +1260,12 @@ export function NewSaleModal({
             <table className="w-full min-w-[680px] text-xs border-collapse">
               <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                 <tr>
-                  <th className="px-2.5 py-2 text-left font-semibold">Product</th>
-                  <th className="px-2 py-2 text-left font-semibold w-24">Tier</th>
-                  <th className="px-2 py-2 text-right font-semibold w-20">Qty</th>
-                  <th className="px-2 py-2 text-right font-semibold w-28">Rate (NRS)</th>
-                  <th className="px-2 py-2 text-right font-semibold w-24">Disc</th>
-                  <th className="px-2.5 py-2 text-right font-semibold w-28">Amount</th>
+                  <th className="px-2.5 py-2 text-left font-semibold">{t('सामान', 'Product')}</th>
+                  <th className="px-2 py-2 text-left font-semibold w-24">{t('मूल्य प्रकार', 'Tier')}</th>
+                  <th className="px-2 py-2 text-right font-semibold w-20">{t('परिमाण', 'Qty')}</th>
+                  <th className="px-2 py-2 text-right font-semibold w-28">{t(`दर (${currency})`, `Rate (${currency})`)}</th>
+                  <th className="px-2 py-2 text-right font-semibold w-24">{t('छुट', 'Disc')}</th>
+                  <th className="px-2.5 py-2 text-right font-semibold w-28">{t('रकम', 'Amount')}</th>
                   <th className="px-2 py-2 w-10" />
                 </tr>
               </thead>
@@ -1254,8 +1324,8 @@ export function NewSaleModal({
                           onChange={(e) => handleLineTierChange(line.uid, e.target.value as PriceTier)}
                           className="w-full px-1.5 py-1.5 border border-slate-200 rounded bg-white outline-none focus:border-[#107c41]"
                         >
-                          {PRICE_TIERS.map((t) => (
-                            <option key={t.id} value={t.id}>{t.label}</option>
+                          {PRICE_TIERS.map((tierItem) => (
+                            <option key={tierItem.id} value={tierItem.id}>{tierItem.label}</option>
                           ))}
                         </select>
                       </td>
@@ -1317,7 +1387,7 @@ export function NewSaleModal({
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#107c41] hover:underline"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Add another item row
+                {t('अर्को सामान थप्नुहोस्', 'Add another item row')}
               </button>
             </div>
           </div>
@@ -1326,7 +1396,7 @@ export function NewSaleModal({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Payment Method</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('भुक्तानी माध्यम', 'Payment Method')}</label>
                 <select
                   value={paymentMethod}
                   onChange={(e) => {
@@ -1342,7 +1412,7 @@ export function NewSaleModal({
                 </select>
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Receive Into Account</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('जम्मा हुने खाता', 'Receive Into Account')}</label>
                 <select
                   value={selectedAccountId}
                   onChange={(e) => setSelectedAccountId(e.target.value)}
@@ -1350,7 +1420,7 @@ export function NewSaleModal({
                   className="w-full px-3 py-2 border border-slate-200 rounded-md focus:border-[#107c41] outline-none bg-white disabled:bg-slate-100"
                 >
                   {accounts.length === 0 ? (
-                    <option value="">Not linked</option>
+                    <option value="">{t('जोडिएको छैन', 'Not linked')}</option>
                   ) : (
                     accounts.map((a) => (
                       <option key={a.id} value={a.id}>{a.name} ({a.type})</option>
@@ -1359,7 +1429,7 @@ export function NewSaleModal({
                 </select>
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Extra Bill Discount</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('अतिरिक्त बिल छुट', 'Extra Bill Discount')}</label>
                 <input
                   type="number"
                   step="any"
@@ -1370,7 +1440,7 @@ export function NewSaleModal({
                 />
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Amount Paid Now</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('अहिले तिरेको रकम', 'Amount Paid Now')}</label>
                 <input
                   type="number"
                   step="any"
@@ -1389,31 +1459,31 @@ export function NewSaleModal({
                   onChange={(e) => setApplyTax(e.target.checked)}
                   className="accent-[#107c41]"
                 />
-                <span>Apply VAT / Sales Tax ({defaultTaxRate}%)</span>
+                <span>{t(`भ्याट / बिक्री कर लागू गर्नुहोस् (${defaultTaxRate}%)`, `Apply VAT / Sales Tax (${defaultTaxRate}%)`)}</span>
               </label>
             </div>
 
             <div className="bg-slate-50 border border-slate-200 rounded-md p-3.5 space-y-1.5 font-mono tabular-nums text-xs">
               <div className="flex justify-between text-slate-600">
-                <span className="font-sans">Items Subtotal</span>
+                <span className="font-sans">{t('सामान उप-जम्मा', 'Items Subtotal')}</span>
                 <span>{formatMoney(grossSubtotal, currency)}</span>
               </div>
               {safeBillDiscount > 0 && (
                 <div className="flex justify-between text-slate-600">
-                  <span className="font-sans">Bill Discount</span>
+                  <span className="font-sans">{t('बिल छुट', 'Bill Discount')}</span>
                   <span>−{formatMoney(safeBillDiscount, currency)}</span>
                 </div>
               )}
               <div className="flex justify-between text-slate-600">
-                <span className="font-sans">VAT ({applyTax ? defaultTaxRate : 0}%)</span>
+                <span className="font-sans">{t('भ्याट', 'VAT')} ({applyTax ? defaultTaxRate : 0}%)</span>
                 <span>{formatMoney(totalTax, currency)}</span>
               </div>
               <div className="flex justify-between text-sm font-bold text-slate-900 pt-2 border-t border-slate-200">
-                <span className="font-sans">Grand Total</span>
+                <span className="font-sans">{t('कुल जम्मा', 'Grand Total')}</span>
                 <span>{formatMoney(grandTotal, currency)}</span>
               </div>
               <div className="flex justify-between text-slate-600 pt-1">
-                <span className="font-sans">Paid / Due ({computedStatus})</span>
+                <span className="font-sans">{t('तिरेको / बाँकी', 'Paid / Due')} ({computedStatus})</span>
                 <span>
                   {formatMoney(effectivePaid, currency)} /{' '}
                   <span className={dueAmount > 0 ? 'text-amber-700 font-semibold' : 'text-[#107c41]'}>
@@ -1422,7 +1492,7 @@ export function NewSaleModal({
                 </span>
               </div>
               <div className="flex justify-between text-[11px] pt-1 border-t border-slate-200/80">
-                <span className="font-sans text-slate-500">Est. Gross Profit</span>
+                <span className="font-sans text-slate-500">{t('अनुमानित कुल नाफा', 'Est. Gross Profit')}</span>
                 <span className={estProfit >= 0 ? 'text-[#107c41] font-semibold' : 'text-red-700 font-semibold'}>
                   {formatMoney(estProfit, currency)}
                 </span>
@@ -1434,23 +1504,25 @@ export function NewSaleModal({
             <div className="px-3.5 py-2.5 bg-red-50 border border-red-200 rounded-md text-red-800 flex items-center gap-2.5">
               <AlertTriangle className="w-4 h-4 text-red-700 shrink-0" />
               <div className="text-xs">
-                <span className="font-semibold">Below-Cost Warning:</span>{' '}
-                {belowCostSummary.count} item{belowCostSummary.count === 1 ? '' : 's'} priced below purchase cost. Estimated loss:{' '}
-                <span className="font-mono font-bold">{formatMoney(belowCostSummary.totalLoss, currency)}</span>. Double-check rate or discount before saving.
+                <span className="font-semibold">{t('लागतभन्दा कम चेतावनी:', 'Below-Cost Warning:')}</span>{' '}
+                {belowCostSummary.count} {t('सामान खरिद मूल्यभन्दा कममा राखिएको छ। अनुमानित नोक्सानी:', 'item(s) priced below purchase cost. Estimated loss:')}{' '}
+                <span className="font-mono font-bold">{formatMoney(belowCostSummary.totalLoss, currency)}</span>.
               </div>
             </div>
           )}
 
           <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-200">
             <button type="button" onClick={onClose} className="px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-md">
-              Cancel
+              {t('रद्द', 'Cancel')}
             </button>
             <button
               type="submit"
               disabled={saving}
               className="px-4 py-2 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-60 rounded-md"
             >
-              {saving ? 'Saving Invoice...' : `Save Invoice (${lines.length} item${lines.length === 1 ? '' : 's'})`}
+              {saving
+                ? t('बिल बचत हुँदै...', 'Saving Invoice...')
+                : t(`बिल बचत गर्नुहोस् (${lines.length} सामान)`, `Save Invoice (${lines.length} item${lines.length === 1 ? '' : 's'})`)}
             </button>
           </div>
         </form>
@@ -1458,8 +1530,8 @@ export function NewSaleModal({
 
       {showScanner && (
         <CameraQrScannerModal
-          title="Scan Stock QR to Add"
-          subtitle="Each scanned product is added to this invoice."
+          title={t('स्टक QR स्क्यान गरी थप्नुहोस्', 'Scan Stock QR to Add')}
+          subtitle={t('स्क्यान गरिएको प्रत्येक सामान यो बिलमा थपिनेछ।', 'Each scanned product is added to this invoice.')}
           continuous
           onScan={(code) => {
             addProductByCode(code);

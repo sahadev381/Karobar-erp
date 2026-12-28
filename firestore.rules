@@ -214,6 +214,7 @@ service cloud.firestore {
         && data.email.size() <= 120
         && isNonNegNumber(data.balanceDue, 100000000)
         && (!('creditLimit' in data) || isNonNegNumber(data.creditLimit, 100000000))
+        && (!('loyaltyPoints' in data) || isNonNegNumber(data.loyaltyPoints, 10000000))
         && data.notes is string
         && data.notes.size() <= 300
         && data.createdAt is timestamp
@@ -452,6 +453,8 @@ service cloud.firestore {
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map
         && isNonNegNumber(data.subtotal, 50000000)
         && isNonNegNumber(data.deliveryFee, 50000)
+        && (!('discount' in data) || isNonNegNumber(data.discount, 50000000))
+        && (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() <= 24))
         && isPosNumber(data.total, 50050000)
         && data.linkedSaleId is string && data.linkedSaleId.size() <= 80
         && data.createdAt is timestamp
@@ -775,6 +778,60 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAuditLog(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.action in ['VOID_SALE', 'DELETE_RECORD', 'STOCK_ADJUST', 'JOURNAL_POST', 'PAYROLL_PAID', 'BACKUP_RESTORE', 'BULK_IMPORT', 'SETTINGS_UPDATE', 'ROLE_UNLOCK']
+        && data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 40
+        && data.refNo is string && data.refNo.size() <= 60
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 240
+        && data.actorRole in ['Owner', 'Manager', 'Cashier', 'Stock Keeper']
+        && isNonNegNumber(data.amount, 1000000000)
+        && isValidDateString(data.date)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTrackingId(id) {
+      return id is string && id.size() >= 6 && id.size() <= 60 && id.matches('^[A-Z0-9-]+_[0-9]{4}$');
+    }
+
+    function isValidOrderTracking(data, expectedOwnerId) {
+      return data.ownerId is string && data.ownerId == expectedOwnerId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.orderNo is string && data.orderNo.size() >= 3 && data.orderNo.size() <= 40
+        && data.phoneLast4 is string && data.phoneLast4.matches('^[0-9]{4}$')
+        && data.status in ['New', 'Confirmed', 'Packed', 'Delivered', 'Cancelled']
+        && isValidDateString(data.dateAd)
+        && data.dateBs is string && data.dateBs.size() <= 40
+        && data.deliveryArea is string && data.deliveryArea.size() <= 60
+        && data.paymentMethod in ['COD', 'Fonepay QR', 'eSewa', 'Khalti']
+        && isNonNegNumber(data.subtotal, 50000000)
+        && isNonNegNumber(data.deliveryFee, 50000)
+        && isNonNegNumber(data.total, 50050000)
+        && data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 5000
+        && data.itemsSummary is list && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 50
+        && data.linkedSaleId is string && data.linkedSaleId.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCouponCode(code) {
+      return code is string && code.size() >= 3 && code.size() <= 24 && code.matches('^[A-Z0-9-]+$');
+    }
+
+    function isValidStorefrontCoupon(data, code, ownerId) {
+      return data.ownerId is string && data.ownerId == ownerId
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.code == code
+        && isValidCouponCode(data.code)
+        && data.type in ['percent', 'fixed']
+        && ((data.type == 'percent' && isPosNumber(data.value, 100)) || (data.type == 'fixed' && isPosNumber(data.value, 100000)))
+        && isNonNegNumber(data.minOrder, 1000000)
+        && data.active is bool
+        && data.expiresAt is string && (data.expiresAt == '' || isValidDateString(data.expiresAt))
+        && data.updatedAt is timestamp;
+    }
+
     // ---- Parent Shop Profile ----
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -914,7 +971,7 @@ service cloud.firestore {
         allow create: if isValidId(userId) && isValidId(customerId)
           && isOwner(userId)
           && incoming().keys().hasAll(['ownerId', 'name', 'phone', 'email', 'balanceDue', 'notes', 'createdAt', 'updatedAt'])
-          && incoming().keys().hasOnly(['ownerId', 'name', 'phone', 'email', 'balanceDue', 'creditLimit', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'name', 'phone', 'email', 'balanceDue', 'creditLimit', 'loyaltyPoints', 'notes', 'createdAt', 'updatedAt'])
           && isValidCustomer(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
@@ -926,7 +983,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && hasShopProfile(userId)
-          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'balanceDue', 'creditLimit', 'notes', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'balanceDue', 'creditLimit', 'loyaltyPoints', 'notes', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(customerId) && isOwner(userId) && hasShopProfile(userId);
       }
 
@@ -1431,6 +1488,20 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(paymentId) && isOwner(userId) && hasShopProfile(userId);
       }
+
+      match /auditLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(logId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['ownerId', 'action', 'entityType', 'refNo', 'summary', 'actorRole', 'amount', 'date', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'action', 'entityType', 'refNo', 'summary', 'actorRole', 'amount', 'date', 'createdAt'])
+          && isValidAuditLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && hasShopProfile(userId);
+        allow update: if false;
+        allow delete: if false;
+      }
     }
 
     // ---- Public Storefront Namespace (Strict Split Projection) ----
@@ -1540,7 +1611,7 @@ service cloud.firestore {
             'ownerId', 'orderNo', 'dateAd', 'dateBs', 'status',
             'customerName', 'customerPhone', 'deliveryArea', 'addressLandmark',
             'notes', 'paymentMethod', 'paymentRef', 'items',
-            'subtotal', 'deliveryFee', 'total', 'linkedSaleId',
+            'subtotal', 'deliveryFee', 'discount', 'couponCode', 'total', 'linkedSaleId',
             'createdAt', 'updatedAt'
           ])
           && incoming().status == 'New'
@@ -1558,6 +1629,75 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'linkedSaleId', 'updatedAt']);
         allow delete: if isValidSlug(slug) && isValidId(orderId)
+          && isVerifiedUser()
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // ---- Sanitized PII-Free Order Tracking Projection (Exact-ID Get Only) ----
+      match /tracking/{trackId} {
+        allow get: if isValidSlug(slug) && isValidTrackingId(trackId);
+        allow list: if false;
+        allow create: if isValidSlug(slug) && isValidTrackingId(trackId)
+          && incoming().keys().hasAll([
+            'ownerId', 'orderNo', 'phoneLast4', 'status', 'dateAd', 'dateBs',
+            'deliveryArea', 'paymentMethod', 'subtotal', 'deliveryFee', 'total',
+            'itemCount', 'itemsSummary', 'linkedSaleId', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'orderNo', 'phoneLast4', 'status', 'dateAd', 'dateBs',
+            'deliveryArea', 'paymentMethod', 'subtotal', 'deliveryFee', 'total',
+            'itemCount', 'itemsSummary', 'linkedSaleId', 'createdAt', 'updatedAt'
+          ])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (get(/databases/$(database)/documents/storefronts/$(slug)).data.isPublished == true
+              && incoming().status == 'New'
+              && incoming().linkedSaleId == ''
+              && isValidOrderTracking(incoming(), get(/databases/$(database)/documents/storefronts/$(slug)).data.ownerId))
+            || (isVerifiedUser()
+              && get(/databases/$(database)/documents/storefronts/$(slug)).data.ownerId == request.auth.uid
+              && isValidOrderTracking(incoming(), request.auth.uid))
+          );
+        allow update: if isValidSlug(slug) && isValidTrackingId(trackId)
+          && isVerifiedUser()
+          && existing().ownerId == request.auth.uid
+          && isValidOrderTracking(incoming(), existing().ownerId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'linkedSaleId', 'updatedAt']);
+        allow delete: if isValidSlug(slug) && isValidTrackingId(trackId)
+          && isVerifiedUser()
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // ---- Promo Coupon Codes (Public Exact-Code Get Only; Owner-Only List/Write) ----
+      match /coupons/{code} {
+        allow get: if isValidSlug(slug) && isValidCouponCode(code) && (
+          (resource != null && existing().active == true) ||
+          (isVerifiedUser() && get(/databases/$(database)/documents/storefronts/$(slug)).data.ownerId == request.auth.uid)
+        );
+        allow list: if isValidSlug(slug)
+          && isVerifiedUser()
+          && get(/databases/$(database)/documents/storefronts/$(slug)).data.ownerId == request.auth.uid;
+        allow create: if isValidSlug(slug) && isValidCouponCode(code)
+          && isVerifiedUser()
+          && get(/databases/$(database)/documents/storefronts/$(slug)).data.ownerId == request.auth.uid
+          && incoming().keys().hasAll(['ownerId', 'code', 'type', 'value', 'minOrder', 'active', 'expiresAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'code', 'type', 'value', 'minOrder', 'active', 'expiresAt', 'updatedAt'])
+          && isValidStorefrontCoupon(incoming(), code, request.auth.uid)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidSlug(slug) && isValidCouponCode(code)
+          && isVerifiedUser()
+          && existing().ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/storefronts/$(slug)).data.ownerId == request.auth.uid
+          && isValidStorefrontCoupon(incoming(), code, request.auth.uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().code == existing().code
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['type', 'value', 'minOrder', 'active', 'expiresAt', 'updatedAt']);
+        allow delete: if isValidSlug(slug) && isValidCouponCode(code)
           && isVerifiedUser()
           && existing().ownerId == request.auth.uid;
       }

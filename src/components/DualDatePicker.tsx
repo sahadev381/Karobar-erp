@@ -17,6 +17,7 @@ import {
   getDayOfWeekFromIso,
 } from '../lib/nepaliDate';
 import { todayIso } from '../types/erp';
+import { useLanguage } from '../context/LanguageContext';
 
 interface DualDatePickerProps {
   value: string; // AD ISO YYYY-MM-DD
@@ -51,8 +52,10 @@ export function DualDatePicker({
   accent = 'emerald',
   className = '',
   buttonClassName = '',
-  placeholder = 'मिति छान्नुहोस्',
+  placeholder,
 }: DualDatePickerProps) {
+  const { t } = useLanguage();
+  const effectivePlaceholder = placeholder ?? t('मिति छान्नुहोस्', 'Select date');
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -315,7 +318,7 @@ export function DualDatePicker({
             type="button"
             onClick={() => setOpen(false)}
             className="p-1 text-slate-400 hover:text-slate-700"
-            aria-label="बन्द गर्नुहोस्"
+            aria-label={t('बन्द गर्नुहोस्', 'Close')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -328,7 +331,7 @@ export function DualDatePicker({
           type="button"
           onClick={() => shiftMonth(-1)}
           className="p-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100"
-          aria-label="अघिल्लो महिना"
+          aria-label={t('अघिल्लो महिना', 'Previous month')}
         >
           <ChevronLeft className="w-3.5 h-3.5" />
         </button>
@@ -391,7 +394,7 @@ export function DualDatePicker({
           type="button"
           onClick={() => shiftMonth(1)}
           className="p-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100"
-          aria-label="अर्को महिना"
+          aria-label={t('अर्को महिना', 'Next month')}
         >
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
@@ -461,7 +464,7 @@ export function DualDatePicker({
           }}
           className={`font-semibold hover:underline shrink-0 ${accentText}`}
         >
-          आज (Today)
+          {t('आज', 'Today')}
         </button>
         <div className="font-mono tabular-nums text-[10px] text-slate-500 text-right truncate">
           {selectedBsShort ? `${selectedBsShort} · ` : ''}
@@ -501,7 +504,7 @@ export function DualDatePicker({
               </span>
             )
           ) : (
-            <span className="text-slate-400">{placeholder}</span>
+            <span className="text-slate-400">{effectivePlaceholder}</span>
           )}
         </span>
       </button>

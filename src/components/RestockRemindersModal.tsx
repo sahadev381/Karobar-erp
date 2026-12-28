@@ -35,6 +35,7 @@ import {
 } from '../lib/restockReminders';
 import { addDaysIso, formatBsCompactNe } from '../lib/nepaliDate';
 import { DualDatePicker } from './DualDatePicker';
+import { useLanguage } from '../context/LanguageContext';
 
 interface RestockRemindersModalProps {
   shopName: string;
@@ -69,6 +70,7 @@ export function RestockRemindersModal({
   onNotify,
   onClose,
 }: RestockRemindersModalProps) {
+  const { t } = useLanguage();
   const [tab, setTab] = useState<ModalTab>('alerts');
   const [orderDate, setOrderDate] = useState(todayIso());
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
@@ -128,10 +130,10 @@ export function RestockRemindersModal({
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(key);
-      onNotify('WhatsApp सन्देश कपी भयो।');
+      onNotify(t('WhatsApp सन्देश कपी भयो।', 'WhatsApp message copied.'));
       window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
     } catch {
-      onNotify('कपी गर्न सकिएन — प्रिभ्यूबाट म्यानुअल कपी गर्नुहोस्।');
+      onNotify(t('कपी गर्न सकिएन — प्रिभ्यूबाट म्यानुअल कपी गर्नुहोस्।', 'Copy failed — please copy manually from preview.'));
     }
   };
 
@@ -150,14 +152,14 @@ export function RestockRemindersModal({
         .join(', '),
     };
     onRecordLog(entry);
-    onNotify(`${payload.group.supplierName} को रिमाइन्डर इतिहासमा सेभ भयो।`);
+    onNotify(t(`${payload.group.supplierName} को रिमाइन्डर इतिहासमा सेभ भयो।`, `Reminder saved to history for ${payload.group.supplierName}.`));
   };
 
   const handleLogDraftPo = async (groupKey: string, idxOffset: number) => {
     if (!onCreatePurchaseOrder) return;
     const payload = buildGroupPayload(groupKey, idxOffset);
     if (!payload || payload.selectedItems.length === 0) {
-      onNotify('कम्तीमा एउटा सामान छान्नुहोस्।');
+      onNotify(t('कम्तीमा एउटा सामान छान्नुहोस्।', 'Select at least one item.'));
       return;
     }
     setCreatingPoKey(groupKey);
@@ -182,7 +184,7 @@ export function RestockRemindersModal({
           it.product.stockQty
         );
       }
-      onNotify(`${payload.poRef} (${payload.selectedItems.length} सामान) खरिद पानामा सेभ भयो।`);
+      onNotify(t(`${payload.poRef} (${payload.selectedItems.length} सामान) खरिद पानामा सेभ भयो।`, `${payload.poRef} (${payload.selectedItems.length} item(s)) saved to Purchases.`));
     } finally {
       setCreatingPoKey(null);
     }
@@ -199,11 +201,11 @@ export function RestockRemindersModal({
             </div>
             <div className="min-w-0">
               <h2 className="text-sm font-bold text-slate-900">
-                स्वचालित WhatsApp PO रिमाइन्डर र कम स्टक अलर्ट
+                {t('स्वचालित WhatsApp PO रिमाइन्डर र कम स्टक अलर्ट', 'Automated WhatsApp PO Reminders & Low Stock Alerts')}
               </h2>
               <p className="text-[11px] text-slate-500">
-                {groups.length} आपूर्तिकर्तामा कम स्टक सामान ·{' '}
-                <span className="font-semibold text-amber-700">{dueCount} आज बाँकी</span>
+                {groups.length} {t('आपूर्तिकर्तामा कम स्टक सामान', 'supplier(s) with low stock')} ·{' '}
+                <span className="font-semibold text-amber-700">{dueCount} {t('आज बाँकी', 'due today')}</span>
               </p>
             </div>
           </div>
@@ -211,7 +213,7 @@ export function RestockRemindersModal({
             type="button"
             onClick={onClose}
             className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-md shrink-0"
-            aria-label="बन्द गर्नुहोस्"
+            aria-label={t('बन्द गर्नुहोस्', 'Close')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -230,7 +232,7 @@ export function RestockRemindersModal({
               }`}
             >
               <MessageCircle className="w-3.5 h-3.5 text-[#107c41]" />
-              <span>रिमाइन्डर अलर्ट ({groups.length})</span>
+              <span>{t('रिमाइन्डर अलर्ट', 'Alerts')} ({groups.length})</span>
             </button>
             <button
               type="button"
@@ -242,7 +244,7 @@ export function RestockRemindersModal({
               }`}
             >
               <Settings2 className="w-3.5 h-3.5" />
-              <span>अटो नियम</span>
+              <span>{t('अटो नियम', 'Rules')}</span>
             </button>
             <button
               type="button"
@@ -254,13 +256,13 @@ export function RestockRemindersModal({
               }`}
             >
               <History className="w-3.5 h-3.5" />
-              <span>इतिहास ({logs.length})</span>
+              <span>{t('इतिहास', 'History')} ({logs.length})</span>
             </button>
           </div>
 
           {tab === 'alerts' && (
             <div className="flex items-center gap-2 text-xs">
-              <span className="text-slate-500 font-medium whitespace-nowrap">PO मिति:</span>
+              <span className="text-slate-500 font-medium whitespace-nowrap">{t('PO मिति:', 'PO Date:')}</span>
               <DualDatePicker
                 value={orderDate}
                 onChange={setOrderDate}
@@ -279,10 +281,10 @@ export function RestockRemindersModal({
                 <div className="bg-white border border-slate-200 rounded-lg p-10 text-center">
                   <Check className="w-8 h-8 text-[#107c41] mx-auto mb-2" />
                   <p className="text-sm font-semibold text-slate-900">
-                    सबै सामान पर्याप्त स्टकमा छन्
+                    {t('सबै सामान पर्याप्त स्टकमा छन्', 'All items are well stocked')}
                   </p>
                   <p className="text-xs text-slate-500 mt-1">
-                    कुनै पनि आपूर्तिकर्तालाई पठाउनुपर्ने कम स्टक रिमाइन्डर छैन।
+                    {t('कुनै पनि आपूर्तिकर्तालाई पठाउनुपर्ने कम स्टक रिमाइन्डर छैन।', 'No supplier restock reminders are due.')}
                   </p>
                 </div>
               ) : (
@@ -314,33 +316,35 @@ export function RestockRemindersModal({
                             </span>
                             {group.outOfStockCount > 0 && (
                               <span className="text-[11px] font-semibold text-red-700">
-                                {group.outOfStockCount} सकिएको
+                                {group.outOfStockCount} {t('सकिएको', 'out of stock')}
                               </span>
                             )}
                             {due ? (
                               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700">
                                 <Clock className="w-3 h-3" />
-                                रिमाइन्डर बाँकी
+                                {t('रिमाइन्डर बाँकी', 'Reminder due')}
                               </span>
                             ) : lastLog ? (
                               <span className="text-[11px] font-medium text-emerald-700">
-                                पठाइएको ({lastLog.sentDateAd})
+                                {t('पठाइएको', 'Sent')} ({lastLog.sentDateAd})
                               </span>
                             ) : null}
                           </div>
                           <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500">
                             <span className="font-mono">
-                              {group.hasPhone ? group.phone : 'फोन नम्बर छैन'}
+                              {group.hasPhone ? group.phone : t('फोन नम्बर छैन', 'No phone')}
                             </span>
-                            <span>{group.items.length} कम स्टक सामान</span>
                             <span>
-                              डेलिभरी: {formatBsCompactNe(expectedAd)} ({group.leadTimeDays} दिन)
+                              {group.items.length} {t('कम स्टक सामान', 'low-stock item(s)')}
+                            </span>
+                            <span>
+                              {t('डेलिभरी:', 'ETA:')} {formatBsCompactNe(expectedAd)} ({group.leadTimeDays} {t('दिन', 'd')})
                             </span>
                           </div>
                         </div>
                         <div className="flex items-center gap-3 shrink-0">
                           <div className="text-right">
-                            <div className="text-[10.5px] text-slate-400">अनुमानित जम्मा</div>
+                            <div className="text-[10.5px] text-slate-400">{t('अनुमानित जम्मा', 'Est. Total')}</div>
                             <div className="text-sm font-bold font-mono tabular-nums text-slate-900">
                               {formatMoney(payload.totalEstCost, currency)}
                             </div>
@@ -361,13 +365,13 @@ export function RestockRemindersModal({
                               <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                                 <tr>
                                   <th className="w-9 px-3 py-2 text-center">#</th>
-                                  <th className="px-3 py-2 text-left font-semibold">सामान / SKU</th>
-                                  <th className="px-3 py-2 text-right font-semibold">बाँकी स्टक</th>
-                                  <th className="px-3 py-2 text-right font-semibold">सीमा</th>
+                                  <th className="px-3 py-2 text-left font-semibold">{t('सामान / SKU', 'Product / SKU')}</th>
+                                  <th className="px-3 py-2 text-right font-semibold">{t('बाँकी स्टक', 'In Stock')}</th>
+                                  <th className="px-3 py-2 text-right font-semibold">{t('सीमा', 'Reorder')}</th>
                                   <th className="px-3 py-2 text-right font-semibold w-28">
-                                    अर्डर परिमाण
+                                    {t('अर्डर परिमाण', 'Order Qty')}
                                   </th>
-                                  <th className="px-3 py-2 text-right font-semibold">अनुमानित रकम</th>
+                                  <th className="px-3 py-2 text-right font-semibold">{t('अनुमानित रकम', 'Est. Cost')}</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-200">
@@ -437,7 +441,7 @@ export function RestockRemindersModal({
                           {showPreview && (
                             <div className="px-4 py-3 bg-emerald-50/50 border-t border-slate-200">
                               <div className="text-[11px] font-semibold text-slate-700 mb-1.5">
-                                WhatsApp सन्देश प्रिभ्यू ({payload.poRef}):
+                                {t('WhatsApp सन्देश प्रिभ्यू', 'WhatsApp Message Preview')} ({payload.poRef}):
                               </div>
                               <pre className="whitespace-pre-wrap text-[11.5px] leading-relaxed font-sans bg-white border border-slate-200 rounded-md p-3 text-slate-800 max-h-52 overflow-y-auto">
                                 {payload.text}
@@ -453,7 +457,7 @@ export function RestockRemindersModal({
                                 onClick={() => setPreviewKey(showPreview ? null : group.key)}
                                 className="px-2.5 py-1.5 font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md"
                               >
-                                {showPreview ? 'प्रिभ्यू लुकाउनुहोस्' : 'सन्देश हेर्नुहोस्'}
+                                {showPreview ? t('प्रिभ्यू लुकाउनुहोस्', 'Hide Preview') : t('सन्देश हेर्नुहोस्', 'Preview Message')}
                               </button>
                               <button
                                 type="button"
@@ -465,14 +469,14 @@ export function RestockRemindersModal({
                                 ) : (
                                   <Copy className="w-3.5 h-3.5" />
                                 )}
-                                <span>{copiedKey === group.key ? 'कपी भयो' : 'कपी'}</span>
+                                <span>{copiedKey === group.key ? t('कपी भयो', 'Copied') : t('कपी', 'Copy')}</span>
                               </button>
                               <button
                                 type="button"
                                 onClick={() => recordReminder(payload)}
                                 className="px-2.5 py-1.5 font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md"
                               >
-                                रिमाइन्डर चिन्ह लगाउनुहोस्
+                                {t('रिमाइन्डर चिन्ह लगाउनुहोस्', 'Mark Sent')}
                               </button>
                             </div>
 
@@ -480,7 +484,7 @@ export function RestockRemindersModal({
                               {!group.hasPhone && (
                                 <span className="inline-flex items-center gap-1 text-[11px] text-amber-700">
                                   <PhoneOff className="w-3 h-3" />
-                                  फोन नम्बर छैन — पठाउँदा छान्नुहोस्
+                                  {t('फोन नम्बर छैन — पठाउँदा छान्नुहोस्', 'No phone — pick contact when sending')}
                                 </span>
                               )}
                               {onCreatePurchaseOrder && (
@@ -496,8 +500,8 @@ export function RestockRemindersModal({
                                   <FilePlus2 className="w-3.5 h-3.5" />
                                   <span>
                                     {creatingPoKey === group.key
-                                      ? 'सेभ हुँदै...'
-                                      : 'PO सेभ गर्नुहोस्'}
+                                      ? t('सेभ हुँदै...', 'Saving...')
+                                      : t('PO सेभ गर्नुहोस्', 'Save Draft PO')}
                                   </span>
                                 </button>
                               )}
@@ -513,7 +517,7 @@ export function RestockRemindersModal({
                                 }`}
                               >
                                 <MessageCircle className="w-3.5 h-3.5" />
-                                <span>WhatsApp PO पठाउनुहोस्</span>
+                                <span>{t('WhatsApp PO पठाउनुहोस्', 'Send WhatsApp PO')}</span>
                               </a>
                             </div>
                           </div>
@@ -531,10 +535,13 @@ export function RestockRemindersModal({
               <div className="flex items-start justify-between gap-4 pb-3 border-b border-slate-200">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900">
-                    स्वचालित कम स्टक रिमाइन्डर चालु गर्नुहोस्
+                    {t('स्वचालित कम स्टक रिमाइन्डर चालु गर्नुहोस्', 'Enable automatic low-stock reminders')}
                   </h3>
                   <p className="text-slate-500 mt-0.5">
-                    चालु हुँदा ड्यासबोर्ड र खरिद पानामा बाँकी WhatsApp PO रिमाइन्डर स्वतः देखाउँछ।
+                    {t(
+                      'चालु हुँदा ड्यासबोर्ड र खरिद पानामा बाँकी WhatsApp PO रिमाइन्डर स्वतः देखाउँछ।',
+                      'Shows pending WhatsApp PO reminders on Dashboard and Purchases.'
+                    )}
                   </p>
                 </div>
                 <label className="inline-flex items-center cursor-pointer shrink-0">
@@ -550,7 +557,7 @@ export function RestockRemindersModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">
-                    रिमाइन्डर आवृत्ति (Frequency)
+                    {t('रिमाइन्डर आवृत्ति', 'Reminder Frequency')}
                   </label>
                   <select
                     value={settings.frequency}
@@ -562,15 +569,15 @@ export function RestockRemindersModal({
                     }
                     className="w-full px-3 py-2 border border-slate-200 rounded-md bg-white focus:border-[#107c41] outline-none"
                   >
-                    <option value="daily">दैनिक (दिनमा एक पटक)</option>
-                    <option value="weekly">साप्ताहिक (हप्तामा एक पटक)</option>
-                    <option value="manual">म्यानुअल मात्र</option>
+                    <option value="daily">{t('दैनिक (दिनमा एक पटक)', 'Daily (once per day)')}</option>
+                    <option value="weekly">{t('साप्ताहिक (हप्तामा एक पटक)', 'Weekly (once per week)')}</option>
+                    <option value="manual">{t('म्यानुअल मात्र', 'Manual only')}</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">
-                    सुझाव समय (Preferred Time)
+                    {t('सुझाव समय', 'Preferred Time')}
                   </label>
                   <input
                     type="time"
@@ -584,7 +591,7 @@ export function RestockRemindersModal({
 
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">
-                    अर्डर लक्ष्य गुणक (Reorder × N)
+                    {t('अर्डर लक्ष्य गुणक (Reorder × N)', 'Order Target Multiplier (Reorder × N)')}
                   </label>
                   <select
                     value={settings.multiplier}
@@ -593,14 +600,14 @@ export function RestockRemindersModal({
                     }
                     className="w-full px-3 py-2 border border-slate-200 rounded-md bg-white focus:border-[#107c41] outline-none"
                   >
-                    <option value={1.5}>1.5× (थोरै स्टक)</option>
-                    <option value={2}>2× (सिफारिस गरिएको)</option>
-                    <option value={3}>3× (ठूलो थोक अर्डर)</option>
+                    <option value={1.5}>{t('1.5× (थोरै स्टक)', '1.5× (light stock)')}</option>
+                    <option value={2}>{t('2× (सिफारिस गरिएको)', '2× (recommended)')}</option>
+                    <option value={3}>{t('3× (ठूलो थोक अर्डर)', '3× (bulk order)')}</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">सन्देश भाषा</label>
+                  <label className="block font-medium text-slate-700 mb-1">{t('सन्देश भाषा', 'Message Language')}</label>
                   <select
                     value={settings.language}
                     onChange={(e) =>
@@ -626,19 +633,24 @@ export function RestockRemindersModal({
                   }
                   className="accent-[#107c41]"
                 />
-                <span>स्टक ० भएको (सकिएको) सामान मात्र अलर्टमा देखाउनुहोस्</span>
+                <span>
+                  {t('स्टक ० भएको (सकिएको) सामान मात्र अलर्टमा देखाउनुहोस्', 'Show only out-of-stock (0 qty) items in alerts')}
+                </span>
               </label>
 
               <div>
                 <label className="block font-medium text-slate-700 mb-1">
-                  थप सन्देश / नोट (ऐच्छिक)
+                  {t('थप सन्देश / नोट (ऐच्छिक)', 'Custom Note (optional)')}
                 </label>
                 <textarea
                   rows={2}
                   maxLength={240}
                   value={settings.customNote}
                   onChange={(e) => onSaveSettings({ ...settings, customNote: e.target.value })}
-                  placeholder="जस्तै: कृपया बिहान १० बजे भित्र पठाइदिनुहोस् वा VAT बिल सहित पठाउनुहोस्।"
+                  placeholder={t(
+                    'जस्तै: कृपया बिहान १० बजे भित्र पठाइदिनुहोस् वा VAT बिल सहित पठाउनुहोस्।',
+                    'e.g. Please deliver before 10 AM and include VAT invoice.'
+                  )}
                   className="w-full px-3 py-2 border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
                 />
               </div>
@@ -649,7 +661,7 @@ export function RestockRemindersModal({
             <div className="space-y-3">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-600 font-medium">
-                  पठाइएका WhatsApp PO रिमाइन्डरहरू ({logs.length})
+                  {t('पठाइएका WhatsApp PO रिमाइन्डरहरू', 'Sent WhatsApp PO Reminders')} ({logs.length})
                 </span>
                 {logs.length > 0 && (
                   <button
@@ -658,25 +670,25 @@ export function RestockRemindersModal({
                     className="inline-flex items-center gap-1 text-red-600 hover:underline font-medium"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    इतिहास सफा गर्नुहोस्
+                    {t('इतिहास सफा गर्नुहोस्', 'Clear History')}
                   </button>
                 )}
               </div>
 
               {logs.length === 0 ? (
                 <div className="bg-white border border-slate-200 rounded-lg p-10 text-center text-xs text-slate-500">
-                  अहिलेसम्म कुनै WhatsApp PO रिमाइन्डर पठाइएको छैन।
+                  {t('अहिलेसम्म कुनै WhatsApp PO रिमाइन्डर पठाइएको छैन।', 'No WhatsApp PO reminders sent yet.')}
                 </div>
               ) : (
                 <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
                   <table className="w-full min-w-[620px] text-xs border-collapse">
                     <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                       <tr>
-                        <th className="px-3 py-2 text-left font-semibold">मिति (BS / AD)</th>
+                        <th className="px-3 py-2 text-left font-semibold">{t('मिति (BS / AD)', 'Date (BS / AD)')}</th>
                         <th className="px-3 py-2 text-left font-semibold">PO #</th>
-                        <th className="px-3 py-2 text-left font-semibold">आपूर्तिकर्ता</th>
-                        <th className="px-3 py-2 text-left font-semibold">सामान विवरण</th>
-                        <th className="px-3 py-2 text-right font-semibold">अनुमानित जम्मा</th>
+                        <th className="px-3 py-2 text-left font-semibold">{t('आपूर्तिकर्ता', 'Supplier')}</th>
+                        <th className="px-3 py-2 text-left font-semibold">{t('सामान विवरण', 'Items Summary')}</th>
+                        <th className="px-3 py-2 text-right font-semibold">{t('अनुमानित जम्मा', 'Est. Total')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">

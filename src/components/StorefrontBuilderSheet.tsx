@@ -18,6 +18,7 @@ import {
   Search,
   Smartphone,
   Star,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
@@ -32,18 +33,27 @@ import {
 import {
   ACCENT_SWATCHES,
   BLOCK_CATALOG,
+  CouponType,
   createDefaultBlock,
   getShareableStorefrontUrl,
+  normalizeCouponCode,
   PublicCatalogItem,
   STOREFRONT_LIMITS,
   StorefrontBlock,
   StorefrontBlockType,
+  StorefrontCoupon,
   StorefrontDraft,
   StorefrontFontStyle,
   StorefrontThemePreset,
 } from '../types/storefront';
+import {
+  deleteStorefrontCoupon,
+  listOwnerCoupons,
+  saveStorefrontCoupon,
+} from '../lib/storefrontService';
 import { formatBytes, resizeBannerImage } from '../lib/imageResize';
 import { StorefrontBlockRenderer } from './StorefrontBlockRenderer';
+import { useLanguage } from '../context/LanguageContext';
 
 interface StorefrontBuilderSheetProps {
   draft: StorefrontDraft;
@@ -64,6 +74,7 @@ export function StorefrontBuilderSheet({
   onUnpublish,
   onNotify,
 }: StorefrontBuilderSheetProps) {
+  const { t } = useLanguage();
   const [draft, setDraft] = useState<StorefrontDraft>(initialDraft);
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(
     initialDraft.blocks[1]?.id || initialDraft.blocks[0]?.id || null
@@ -74,6 +85,15 @@ export function StorefrontBuilderSheet({
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [showCatalogModal, setShowCatalogModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [showCouponsModal, setShowCouponsModal] = useState(false);
+  const [coupons, setCoupons] = useState<StorefrontCoupon[]>([]);
+  const [loadingCoupons, setLoadingCoupons] = useState(false);
+  const [savingCoupon, setSavingCoupon] = useState(false);
+  const [couponCode, setCouponCode] = useState('');
+  const [couponType, setCouponType] = useState<CouponType>('percent');
+  const [couponValue, setCouponValue] = useState('10');
+  const [couponMinOrder, setCouponMinOrder] = useState('500');
+  const [couponExpiresAt, setCouponExpiresAt] = useState('');
   const [catalogSearch, setCatalogSearch] = useState('');
   const [savingDraft, setSavingDraft] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -342,12 +362,89 @@ export function StorefrontBuilderSheet({
     });
   };
 
+  useEffect(() => {
+    if (!showCouponsModal || !draft.slug) return;
+    let active = true;
+    setLoadingCoupons(true);
+    listOwnerCoupons(draft.slug)
+      .then((rows) => {
+        if (active) setCoupons(rows);
+      })
+      .finally(() => {
+        if (active) setLoadingCoupons(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [showCouponsModal, draft.slug]);
+
+  const handleSaveCoupon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCode = normalizeCouponCode(couponCode);
+    const val = Number(couponValue);
+    if (cleanCode.length < 3 || !Number.isFinite(val) || val <= 0) {
+      onNotify(t('कृपया मान्य कुपन कोड र छुट मान लेख्नुहोस्।', 'Enter a valid coupon code (3+ chars) and discount value.'));
+      return;
+    }
+    if (!draft.isPublished) {
+      onNotify(t('कुपन थप्नुअघि वेब पसल प्रकाशित गर्नुहोस्।', 'Publish your storefront first before creating coupons.'));
+      return;
+    }
+    setSavingCoupon(true);
+    try {
+      const saved = await saveStorefrontCoupon(draft.slug, draft.ownerId, {
+        code: cleanCode,
+        type: couponType,
+        value: val,
+        minOrder: Math.max(0, Number(couponMinOrder) || 0),
+        active: true,
+        expiresAt: couponExpiresAt,
+      });
+      setCoupons((prev) =>
+        [...prev.filter((c) => c.code !== saved.code), saved].sort((a, b) => a.code.localeCompare(b.code))
+      );
+      setCouponCode('');
+      setCouponExpiresAt('');
+      onNotify(t(`कुपन ${saved.code} सेभ भयो।`, `Coupon ${saved.code} saved.`));
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : t('कुपन सेभ गर्न सकिएन।', 'Failed to save coupon.'));
+    } finally {
+      setSavingCoupon(false);
+    }
+  };
+
+  const handleToggleCoupon = async (c: StorefrontCoupon) => {
+    try {
+      const saved = await saveStorefrontCoupon(draft.slug, draft.ownerId, {
+        code: c.code,
+        type: c.type,
+        value: c.value,
+        minOrder: c.minOrder,
+        active: !c.active,
+        expiresAt: c.expiresAt,
+      });
+      setCoupons((prev) => prev.map((it) => (it.code === saved.code ? saved : it)));
+    } catch {
+      onNotify(t('कुपन अपडेट गर्न सकिएन।', 'Could not update coupon.'));
+    }
+  };
+
+  const handleDeleteCoupon = async (code: string) => {
+    try {
+      await deleteStorefrontCoupon(draft.slug, code);
+      setCoupons((prev) => prev.filter((c) => c.code !== code));
+      onNotify(t(`कुपन ${code} हटाइयो।`, `Coupon ${code} removed.`));
+    } catch {
+      onNotify(t('कुपन हटाउन सकिएन।', 'Could not delete coupon.'));
+    }
+  };
+
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-slate-100">
       {/* Builder Top Toolbar */}
       <div className="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 text-xs min-w-0">
-          <span className="font-semibold text-slate-900 whitespace-nowrap">Storefront Builder</span>
+          <span className="font-semibold text-slate-900 whitespace-nowrap">{t('वेब पसल बिल्डर', 'Storefront Builder')}</span>
           <span className="text-slate-300">/</span>
           <span className="text-slate-500 truncate max-w-[160px]">{draft.shopName}</span>
           <span className="text-slate-300 hidden sm:inline">·</span>
@@ -356,7 +453,13 @@ export function StorefrontBuilderSheet({
               draft.isPublished ? 'text-emerald-700' : 'text-amber-700'
             }`}
           >
-            {savingDraft ? 'Saving draft...' : dirty ? 'Unsaved draft' : draft.isPublished ? 'Live' : 'Draft'}
+            {savingDraft
+              ? t('ड्राफ्ट बचत हुँदै...', 'Saving draft...')
+              : dirty
+              ? t('बचत नभएको ड्राफ्ट', 'Unsaved draft')
+              : draft.isPublished
+              ? t('लाइभ', 'Live')
+              : t('ड्राफ्ट', 'Draft')}
           </span>
         </div>
 
@@ -372,7 +475,7 @@ export function StorefrontBuilderSheet({
             }`}
           >
             <Monitor className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Desktop</span>
+            <span className="hidden sm:inline">{t('डेस्कटप', 'Desktop')}</span>
           </button>
           <button
             type="button"
@@ -384,7 +487,7 @@ export function StorefrontBuilderSheet({
             }`}
           >
             <Smartphone className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Mobile</span>
+            <span className="hidden sm:inline">{t('मोबाइल', 'Mobile')}</span>
           </button>
         </div>
 
@@ -396,7 +499,15 @@ export function StorefrontBuilderSheet({
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md whitespace-nowrap"
           >
             <Layers className="w-3.5 h-3.5" />
-            <span>Catalog ({previewItems.length})</span>
+            <span>{t('क्याटलग', 'Catalog')} ({previewItems.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCouponsModal(true)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md whitespace-nowrap"
+          >
+            <Tag className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">{t('कुपनहरू', 'Coupons')}</span>
           </button>
           <button
             type="button"
@@ -404,7 +515,7 @@ export function StorefrontBuilderSheet({
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md whitespace-nowrap"
           >
             <QrCode className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Share &amp; QR</span>
+            <span className="hidden md:inline">{t('सेयर र QR', 'Share & QR')}</span>
           </button>
           <button
             type="button"
@@ -413,7 +524,13 @@ export function StorefrontBuilderSheet({
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-60 rounded-md whitespace-nowrap"
           >
             <Globe className="w-3.5 h-3.5" />
-            <span>{publishing ? 'Publishing...' : draft.isPublished ? 'Update Live' : 'Publish'}</span>
+            <span>
+              {publishing
+                ? t('प्रकाशित हुँदै...', 'Publishing...')
+                : draft.isPublished
+                ? t('लाइभ अद्यावधिक', 'Update Live')
+                : t('प्रकाशित गर्नुहोस्', 'Publish')}
+            </span>
           </button>
         </div>
       </div>
@@ -422,9 +539,9 @@ export function StorefrontBuilderSheet({
       <div className="lg:hidden shrink-0 grid grid-cols-3 bg-white border-b border-slate-200">
         {(
           [
-            { id: 'blocks', label: 'Blocks' },
-            { id: 'preview', label: 'Preview' },
-            { id: 'settings', label: 'Settings' },
+            { id: 'blocks', label: t('ब्लकहरू', 'Blocks') },
+            { id: 'preview', label: t('पूर्वावलोकन', 'Preview') },
+            { id: 'settings', label: t('सेटिङ्स', 'Settings') },
           ] as const
         ).map((tab) => (
           <button
@@ -451,7 +568,7 @@ export function StorefrontBuilderSheet({
           }`}
         >
           <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-900">Page Blocks</span>
+            <span className="text-xs font-semibold text-slate-900">{t('पेज ब्लकहरू', 'Page Blocks')}</span>
             <span className="text-[11px] text-slate-400 font-mono tabular-nums">
               {draft.blocks.length}/{STOREFRONT_LIMITS.maxBlocks}
             </span>
@@ -508,7 +625,7 @@ export function StorefrontBuilderSheet({
                 className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-dashed border-slate-300 rounded-md"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Add Section
+                {t('खण्ड थप्नुहोस्', 'Add Section')}
               </button>
 
               {showAddMenu && (
@@ -603,7 +720,7 @@ export function StorefrontBuilderSheet({
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              Section
+              {t('खण्ड', 'Section')}
             </button>
             <button
               type="button"
@@ -615,7 +732,7 @@ export function StorefrontBuilderSheet({
               }`}
             >
               <Palette className="w-3.5 h-3.5" />
-              Store &amp; Theme
+              {t('पसल र थिम', 'Store & Theme')}
             </button>
           </div>
 
@@ -1047,7 +1164,7 @@ export function StorefrontBuilderSheet({
                 <div className="pt-2 border-t border-slate-100 space-y-3">
                   <div>
                     <label className="block font-medium text-slate-700 mb-1">
-                      Inventory Price Tier
+                      {t('स्टक मूल्य प्रकार', 'Inventory Price Tier')}
                     </label>
                     <select
                       value={draft.priceTier}
@@ -1056,9 +1173,9 @@ export function StorefrontBuilderSheet({
                       }
                       className="w-full px-2.5 py-2 border border-slate-200 rounded-md bg-white outline-none focus:border-[#107c41]"
                     >
-                      {PRICE_TIERS.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.label} Rate
+                      {PRICE_TIERS.map((tierItem) => (
+                        <option key={tierItem.id} value={tierItem.id}>
+                          {tierItem.label} {t('दर', 'Rate')}
                         </option>
                       ))}
                     </select>
@@ -1212,9 +1329,9 @@ export function StorefrontBuilderSheet({
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden shadow-xl">
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">Online Store Catalog</h3>
+                <h3 className="text-sm font-semibold text-slate-900">{t('अनलाइन पसल क्याटलग', 'Online Store Catalog')}</h3>
                 <p className="text-xs text-slate-500">
-                  Cost prices and supplier records are never published online.
+                  {t('खरिद मूल्य र आपूर्तिकर्ता विवरण कहिल्यै अनलाइन प्रकाशित हुँदैन।', 'Cost prices and supplier records are never published online.')}
                 </p>
               </div>
               <button
@@ -1232,7 +1349,7 @@ export function StorefrontBuilderSheet({
                   type="text"
                   value={catalogSearch}
                   onChange={(e) => setCatalogSearch(e.target.value)}
-                  placeholder="Search inventory items..."
+                  placeholder={t('स्टक सामान खोज्नुहोस्...', 'Search inventory items...')}
                   className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md outline-none focus:border-[#107c41]"
                 />
               </div>
@@ -1240,7 +1357,7 @@ export function StorefrontBuilderSheet({
             <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
               {filteredCatalog.length === 0 ? (
                 <div className="p-10 text-center text-xs text-slate-500">
-                  No inventory products match your search.
+                  {t('खोज अनुसार कुनै सामान भेटिएन।', 'No inventory products match your search.')}
                 </div>
               ) : (
                 filteredCatalog.map((p) => {
@@ -1304,14 +1421,14 @@ export function StorefrontBuilderSheet({
             </div>
             <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-xs">
               <span className="text-slate-500 tabular-nums">
-                {previewItems.length} of {products.length} products will be synced on Publish
+                {previewItems.length} / {products.length} {t('सामान प्रकाशित हुनेछन्', 'products will be synced on Publish')}
               </span>
               <button
                 type="button"
                 onClick={() => setShowCatalogModal(false)}
                 className="px-3.5 py-1.5 font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
               >
-                Done
+                {t('सम्पन्न', 'Done')}
               </button>
             </div>
           </div>
@@ -1323,7 +1440,7 @@ export function StorefrontBuilderSheet({
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md overflow-hidden shadow-xl">
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">Share Web Shop &amp; QR Standee</h3>
+              <h3 className="text-sm font-semibold text-slate-900">{t('वेब पसल सेयर र QR स्ट्यान्डी', 'Share Web Shop & QR Standee')}</h3>
               <button
                 type="button"
                 onClick={() => setShowShareModal(false)}
@@ -1334,18 +1451,18 @@ export function StorefrontBuilderSheet({
             </div>
             <div className="p-5 space-y-4 text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-slate-600">Storefront Status</span>
+                <span className="text-slate-600">{t('वेब पसल अवस्था', 'Storefront Status')}</span>
                 <span
                   className={`font-semibold ${
                     draft.isPublished ? 'text-emerald-700' : 'text-amber-700'
                   }`}
                 >
-                  {draft.isPublished ? 'Published & Live' : 'Draft (Not Public Yet)'}
+                  {draft.isPublished ? t('प्रकाशित र लाइभ', 'Published & Live') : t('ड्राफ्ट (सार्वजनिक भएको छैन)', 'Draft (Not Public Yet)')}
                 </span>
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Shareable Link</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('सेयर गर्ने लिङ्क', 'Shareable Link')}</label>
                 <div className="flex gap-1.5">
                   <input
                     type="text"
@@ -1359,7 +1476,7 @@ export function StorefrontBuilderSheet({
                     className="inline-flex items-center gap-1 px-3 py-2 border border-slate-200 rounded-md bg-white hover:bg-slate-50 font-medium text-slate-700 whitespace-nowrap"
                   >
                     {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                    {copiedLink ? 'Copied' : 'Copy'}
+                    {copiedLink ? t('कपी भयो', 'Copied') : t('कपी', 'Copy')}
                   </button>
                 </div>
               </div>
@@ -1367,7 +1484,7 @@ export function StorefrontBuilderSheet({
               {qrDataUrl && (
                 <div className="border border-slate-200 rounded-lg p-5 text-center bg-slate-50 space-y-2 print:border-slate-900">
                   <p className="text-sm font-bold text-slate-900">{draft.shopName}</p>
-                  <p className="text-[11px] text-slate-500">Scan to browse &amp; order online</p>
+                  <p className="text-[11px] text-slate-500">{t('अनलाइन हेर्न र अर्डर गर्न स्क्यान गर्नुहोस्', 'Scan to browse & order online')}</p>
                   <img
                     src={qrDataUrl}
                     alt={`QR code for ${draft.shopName}`}
@@ -1385,7 +1502,7 @@ export function StorefrontBuilderSheet({
                   className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md whitespace-nowrap"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  Open Web Shop
+                  {t('वेब पसल खोल्नुहोस्', 'Open Web Shop')}
                 </a>
                 <button
                   type="button"
@@ -1393,7 +1510,7 @@ export function StorefrontBuilderSheet({
                   className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-md whitespace-nowrap"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  Print QR
+                  {t('QR प्रिन्ट', 'Print QR')}
                 </button>
               </div>
 
@@ -1405,10 +1522,171 @@ export function StorefrontBuilderSheet({
                     onClick={handleUnpublish}
                     className="text-xs text-rose-600 hover:underline font-medium"
                   >
-                    Unpublish store (take offline temporarily)
+                    {t('वेब पसल अस्थायी रूपमा अफलाइन राख्नुहोस्', 'Unpublish store (take offline temporarily)')}
                   </button>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Promo Coupons Modal */}
+      {showCouponsModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+            <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Tag className="w-4 h-4 text-[#107c41]" />
+                <h3 className="text-sm font-bold text-slate-900">
+                  {t('प्रोमो कुपन कोडहरू', 'Promo Coupon Codes')}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCouponsModal(false)}
+                className="p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto space-y-4 text-xs">
+              {!draft.isPublished && (
+                <div className="p-3 rounded-md bg-amber-50 border border-amber-200 text-amber-800">
+                  {t(
+                    'कुपनहरू सिर्जना गर्न पहिले वेब पसल प्रकाशित गर्नुहोस्।',
+                    'Publish your storefront first to activate promo coupon codes.'
+                  )}
+                </div>
+              )}
+
+              <form onSubmit={handleSaveCoupon} className="space-y-3 p-3.5 bg-slate-50 border border-slate-200 rounded-lg">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      {t('कुपन कोड', 'Code')}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={24}
+                      value={couponCode}
+                      onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                      placeholder="SAVE10"
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded bg-white font-mono uppercase focus:border-[#107c41] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      {t('प्रकार', 'Type')}
+                    </label>
+                    <select
+                      value={couponType}
+                      onChange={(e) => setCouponType(e.target.value as CouponType)}
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded bg-white focus:border-[#107c41] outline-none"
+                    >
+                      <option value="percent">{t('प्रतिशत (%)', 'Percent (%)')}</option>
+                      <option value="fixed">{t('निश्चित रकम (NRS)', 'Fixed Amount (NRS)')}</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      {couponType === 'percent' ? t('छुट %', 'Off %') : t('छुट NRS', 'Off NRS')}
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min="1"
+                      max={couponType === 'percent' ? '100' : '100000'}
+                      step="any"
+                      value={couponValue}
+                      onChange={(e) => setCouponValue(e.target.value)}
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded bg-white font-mono focus:border-[#107c41] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      {t('न्यूनतम अर्डर', 'Min Order')}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={couponMinOrder}
+                      onChange={(e) => setCouponMinOrder(e.target.value)}
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded bg-white font-mono focus:border-[#107c41] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      {t('म्याद (ऐच्छिक)', 'Expires (opt)')}
+                    </label>
+                    <input
+                      type="date"
+                      value={couponExpiresAt}
+                      onChange={(e) => setCouponExpiresAt(e.target.value)}
+                      className="w-full px-2 py-1.5 border border-slate-200 rounded bg-white font-mono focus:border-[#107c41] outline-none"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingCoupon || !draft.isPublished}
+                  className="w-full py-2 font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-50 rounded-md"
+                >
+                  {savingCoupon ? t('सेभ हुँदै...', 'Saving...') : t('कुपन सेभ गर्नुहोस्', 'Save Coupon')}
+                </button>
+              </form>
+
+              <div className="space-y-2">
+                {loadingCoupons ? (
+                  <div className="py-6 text-center text-slate-400">{t('लोड हुँदै...', 'Loading coupons...')}</div>
+                ) : coupons.length === 0 ? (
+                  <div className="py-6 text-center text-slate-400">
+                    {t('अहिलेसम्म कुनै कुपन कोड छैन।', 'No promo coupons created yet.')}
+                  </div>
+                ) : (
+                  coupons.map((c) => (
+                    <div
+                      key={c.code}
+                      className="px-3.5 py-2.5 border border-slate-200 rounded-lg flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-slate-900">{c.code}</span>
+                          <span className={`text-[10.5px] font-semibold ${c.active ? 'text-emerald-700' : 'text-slate-400'}`}>
+                            {c.active ? t('सक्रिय', 'Active') : t('बन्द', 'Paused')}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono mt-0.5">
+                          {c.type === 'percent' ? `${c.value}% off` : formatMoney(c.value, 'NPR') + ' off'}
+                          {c.minOrder > 0 ? ` · min ${formatMoney(c.minOrder, 'NPR')}` : ''}
+                          {c.expiresAt ? ` · exp ${c.expiresAt}` : ''}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleCoupon(c)}
+                          className="px-2 py-1 text-[11px] font-medium border border-slate-200 rounded hover:bg-slate-100"
+                        >
+                          {c.active ? t('रोक्नुहोस्', 'Pause') : t('चालु', 'Enable')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCoupon(c.code)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 rounded"
+                          aria-label={t('हटाउनुहोस्', 'Delete coupon')}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
           </div>
         </div>

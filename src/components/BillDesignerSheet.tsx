@@ -11,6 +11,7 @@ import {
   todayIso,
 } from '../types/erp';
 import { BillPreview } from './BillPreview';
+import { useLanguage } from '../context/LanguageContext';
 
 const ACCENT_SWATCHES = [
   { hex: '#107c41', name: 'Emerald' },
@@ -45,6 +46,7 @@ export function BillDesignerSheet({
   customers,
   onSaveTemplate,
 }: BillDesignerSheetProps) {
+  const { t } = useLanguage();
   const [draft, setDraft] = useState<BillTemplate>(template);
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<'bill' | 'card'>('bill');
@@ -93,14 +95,14 @@ export function BillDesignerSheet({
   };
 
   const toggles: { key: keyof BillTemplate; label: string }[] = [
-    { key: 'showPanVat', label: 'Show PAN / VAT Number' },
-    { key: 'showCustomerPhone', label: 'Show Customer Phone' },
-    { key: 'showSku', label: 'Show SKU Column' },
-    { key: 'showDiscount', label: 'Show Discount Line' },
-    { key: 'showTax', label: 'Show VAT / Tax Line' },
-    { key: 'showPaymentMethod', label: 'Show Payment Method' },
-    { key: 'showSignature', label: 'Show Signature Lines' },
-    { key: 'showTerms', label: 'Show Terms & Conditions' },
+    { key: 'showPanVat', label: t('PAN / VAT नम्बर देखाउनुहोस्', 'Show PAN / VAT Number') },
+    { key: 'showCustomerPhone', label: t('ग्राहकको फोन देखाउनुहोस्', 'Show Customer Phone') },
+    { key: 'showSku', label: t('SKU कोलम देखाउनुहोस्', 'Show SKU Column') },
+    { key: 'showDiscount', label: t('छुट लाइन देखाउनुहोस्', 'Show Discount Line') },
+    { key: 'showTax', label: t('VAT / कर लाइन देखाउनुहोस्', 'Show VAT / Tax Line') },
+    { key: 'showPaymentMethod', label: t('भुक्तानी माध्यम देखाउनुहोस्', 'Show Payment Method') },
+    { key: 'showSignature', label: t('हस्ताक्षर लाइन देखाउनुहोस्', 'Show Signature Lines') },
+    { key: 'showTerms', label: t('नियम तथा सर्त देखाउनुहोस्', 'Show Terms & Conditions') },
   ];
 
   return (
@@ -116,7 +118,7 @@ export function BillDesignerSheet({
               : 'border-transparent text-slate-600'
           }`}
         >
-          Design
+          {t('डिजाइन', 'Design')}
         </button>
         <button
           type="button"
@@ -127,7 +129,7 @@ export function BillDesignerSheet({
               : 'border-transparent text-slate-600'
           }`}
         >
-          Preview
+          {t('पूर्वावलोकन', 'Preview')}
         </button>
       </div>
 
@@ -139,13 +141,15 @@ export function BillDesignerSheet({
       >
         <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">Bill Designer</h2>
-            <p className="text-[11px] text-slate-500">Applied automatically to printed bills</p>
+            <h2 className="text-sm font-semibold text-slate-900">{t('बिल डिजाइनर', 'Bill Designer')}</h2>
+            <p className="text-[11px] text-slate-500">
+              {t('प्रिन्ट हुने बिलमा स्वतः लागू हुन्छ', 'Applied automatically to printed bills')}
+            </p>
           </div>
           <button
             type="button"
             onClick={handleReset}
-            title="Reset to default layout"
+            title={t('पूर्वनिर्धारित ढाँचामा रिसेट गर्नुहोस्', 'Reset to default layout')}
             className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 rounded-md transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -155,7 +159,7 @@ export function BillDesignerSheet({
         <div className="flex-1 overflow-auto p-4 space-y-5 text-xs">
           {/* Paper Format */}
           <div>
-            <label className="block font-semibold text-slate-800 mb-2">Paper Format</label>
+            <label className="block font-semibold text-slate-800 mb-2">{t('कागजको साइज', 'Paper Format')}</label>
             <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-md">
               {PAPER_SIZES.map((p) => (
                 <button
@@ -176,7 +180,7 @@ export function BillDesignerSheet({
 
           {/* Accent Color */}
           <div>
-            <label className="block font-semibold text-slate-800 mb-2">Accent Color</label>
+            <label className="block font-semibold text-slate-800 mb-2">{t('मुख्य रङ', 'Accent Color')}</label>
             <div className="flex items-center gap-2.5">
               {ACCENT_SWATCHES.map((s) => (
                 <button
@@ -197,10 +201,10 @@ export function BillDesignerSheet({
 
           {/* Business Header */}
           <div className="space-y-3 pt-3 border-t border-slate-200">
-            <p className="font-semibold text-slate-800">Shop &amp; Invoice Header</p>
+            <p className="font-semibold text-slate-800">{t('पसल र बिल हेडर', 'Shop & Invoice Header')}</p>
             <div className="grid grid-cols-2 gap-2.5">
               <div className="col-span-2">
-                <label className="block text-slate-600 mb-1">Bill Heading</label>
+                <label className="block text-slate-600 mb-1">{t('बिल शीर्षक', 'Bill Heading')}</label>
                 <input
                   type="text"
                   maxLength={60}
@@ -211,7 +215,7 @@ export function BillDesignerSheet({
                 />
               </div>
               <div className="col-span-2">
-                <label className="block text-slate-600 mb-1">Shop Name</label>
+                <label className="block text-slate-600 mb-1">{t('पसलको नाम', 'Shop Name')}</label>
                 <input
                   type="text"
                   maxLength={100}
@@ -221,7 +225,7 @@ export function BillDesignerSheet({
                 />
               </div>
               <div className="col-span-2">
-                <label className="block text-slate-600 mb-1">Tagline</label>
+                <label className="block text-slate-600 mb-1">{t('ट्यागलाइन', 'Tagline')}</label>
                 <input
                   type="text"
                   maxLength={120}
@@ -231,7 +235,7 @@ export function BillDesignerSheet({
                 />
               </div>
               <div className="col-span-2">
-                <label className="block text-slate-600 mb-1">Address</label>
+                <label className="block text-slate-600 mb-1">{t('ठेगाना', 'Address')}</label>
                 <input
                   type="text"
                   maxLength={180}
@@ -241,7 +245,7 @@ export function BillDesignerSheet({
                 />
               </div>
               <div>
-                <label className="block text-slate-600 mb-1">Phone</label>
+                <label className="block text-slate-600 mb-1">{t('फोन', 'Phone')}</label>
                 <input
                   type="text"
                   maxLength={40}
@@ -298,15 +302,15 @@ export function BillDesignerSheet({
 
           {/* Toggles */}
           <div className="space-y-2 pt-3 border-t border-slate-200">
-            <p className="font-semibold text-slate-800 mb-1">Visible Sections</p>
+            <p className="font-semibold text-slate-800 mb-1">{t('देखिने भागहरू', 'Visible Sections')}</p>
             <div className="grid grid-cols-1 gap-1.5">
-              {toggles.map((t) => (
-                <label key={t.key} className="flex items-center justify-between py-1 cursor-pointer">
-                  <span className="text-slate-700">{t.label}</span>
+              {toggles.map((item) => (
+                <label key={item.key} className="flex items-center justify-between py-1 cursor-pointer">
+                  <span className="text-slate-700">{item.label}</span>
                   <input
                     type="checkbox"
-                    checked={Boolean(draft[t.key])}
-                    onChange={(e) => updateField(t.key, e.target.checked as never)}
+                    checked={Boolean(draft[item.key])}
+                    onChange={(e) => updateField(item.key, e.target.checked as never)}
                     className="w-4 h-4 accent-[#107c41] rounded"
                   />
                 </label>
@@ -316,9 +320,9 @@ export function BillDesignerSheet({
 
           {/* Footer & Terms */}
           <div className="space-y-2.5 pt-3 border-t border-slate-200">
-            <p className="font-semibold text-slate-800">Footer Notes</p>
+            <p className="font-semibold text-slate-800">{t('फुटर नोट', 'Footer Notes')}</p>
             <div>
-              <label className="block text-slate-600 mb-1">Thank You Message</label>
+              <label className="block text-slate-600 mb-1">{t('धन्यवाद सन्देश', 'Thank You Message')}</label>
               <input
                 type="text"
                 maxLength={180}
@@ -328,7 +332,7 @@ export function BillDesignerSheet({
               />
             </div>
             <div>
-              <label className="block text-slate-600 mb-1">Terms &amp; Conditions</label>
+              <label className="block text-slate-600 mb-1">{t('नियम तथा सर्तहरू', 'Terms & Conditions')}</label>
               <textarea
                 rows={2}
                 maxLength={240}
@@ -349,7 +353,7 @@ export function BillDesignerSheet({
             className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-60 rounded-md transition-colors"
           >
             <Save className="w-3.5 h-3.5" />
-            <span>{saving ? 'Saving...' : 'Save Design'}</span>
+            <span>{saving ? t('सुरक्षित हुँदै...', 'Saving...') : t('डिजाइन सेभ गर्नुहोस्', 'Save Design')}</span>
           </button>
           <button
             type="button"
@@ -357,7 +361,7 @@ export function BillDesignerSheet({
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md transition-colors"
           >
             <Printer className="w-3.5 h-3.5" />
-            <span>Print</span>
+            <span>{t('प्रिन्ट', 'Print')}</span>
           </button>
         </div>
       </aside>
@@ -375,19 +379,19 @@ export function BillDesignerSheet({
               onClick={() => setMode('bill')}
               className={`px-3 py-1 rounded font-medium ${mode === 'bill' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}`}
             >
-              Bill Layout ({draft.paperSize})
+              {t('बिल ढाँचा', 'Bill Layout')} ({draft.paperSize})
             </button>
             <button
               type="button"
               onClick={() => setMode('card')}
               className={`px-3 py-1 rounded font-medium ${mode === 'card' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}`}
             >
-              Digital Visiting Card
+              {t('डिजिटल भिजिटिङ कार्ड', 'Digital Visiting Card')}
             </button>
           </div>
           {mode === 'bill' && sales.length > 0 && (
             <div className="flex items-center gap-2">
-              <span className="text-slate-500 hidden sm:inline">Preview invoice:</span>
+              <span className="text-slate-500 hidden sm:inline">{t('पूर्वावलोकन बिल:', 'Preview invoice:')}</span>
               <select
                 value={selectedSaleId}
                 onChange={(e) => setSelectedSaleId(e.target.value)}

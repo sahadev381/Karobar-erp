@@ -20,6 +20,7 @@ import {
   dispatchSmsReminders,
   isValidSmsPhone,
 } from '../lib/smsReminders';
+import { useLanguage } from '../context/LanguageContext';
 
 interface LedgerRow {
   id: string;
@@ -74,7 +75,8 @@ export function PartyLedgerModal({
   onRecordPayment,
   onClose,
 }: PartyLedgerModalProps) {
-  const [lang, setLang] = useState<'ne' | 'en'>('ne');
+  const { t, lang: appLang } = useLanguage();
+  const [msgLang, setMsgLang] = useState<'ne' | 'en'>(appLang);
   const [copied, setCopied] = useState(false);
   const [sendingSms, setSendingSms] = useState(false);
   const [smsStatusText, setSmsStatusText] = useState<string | null>(null);
@@ -182,7 +184,7 @@ export function PartyLedgerModal({
   if (!party) return null;
 
   const reminderMessage =
-    lang === 'ne'
+    msgLang === 'ne'
       ? `Namaste ${party.name} ji, ${shopName} bata samjhana: Tapai ko baki udhaaro rakam ${formatMoney(dueAmount, currency)} cha. Kripaya chhito bhanda chhito bhuktani garidinu hola. Dhanyabad!`
       : `Hello ${party.name}, friendly reminder from ${shopName}: your pending balance is ${formatMoney(dueAmount, currency)}. Please clear the payment at your earliest convenience. Thank you!`;
 
@@ -267,14 +269,22 @@ export function PartyLedgerModal({
         <div className="no-print px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-slate-900 truncate">
-              {partyType === 'customer' ? 'Customer Khata / Ledger' : 'Supplier Khata / Ledger'} · {party.name}
+              {partyType === 'customer'
+                ? t('ग्राहक खाता / लेजर', 'Customer Khata / Ledger')
+                : t('आपूर्तिकर्ता खाता / लेजर', 'Supplier Khata / Ledger')}{' '}
+              · {party.name}
             </h2>
             <p className="text-[11px] text-slate-500">
               {party.phone ? `${party.phone} · ` : ''}
-              {party.email || 'Complete bills & payment statement'}
+              {party.email || t('सम्पूर्ण बिल र भुक्तानी विवरण', 'Complete bills & payment statement')}
             </p>
           </div>
-          <button type="button" onClick={onClose} className="p-1.5 text-slate-400 hover:text-slate-700">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('बन्द गर्नुहोस्', 'Close')}
+            className="p-1.5 text-slate-400 hover:text-slate-700"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -284,7 +294,7 @@ export function PartyLedgerModal({
           <div className="hidden print:block border-b border-slate-300 pb-3 mb-4">
             <div className="text-lg font-bold text-slate-900">{shopName}</div>
             <div className="text-xs text-slate-600">
-              Party Statement · {party.name} {party.phone ? `(${party.phone})` : ''}
+              {t('पार्टी विवरण', 'Party Statement')} · {party.name} {party.phone ? `(${party.phone})` : ''}
             </div>
           </div>
 
@@ -292,7 +302,7 @@ export function PartyLedgerModal({
           <div className="grid grid-cols-3 gap-3">
             <div className="p-3 border border-slate-200 rounded-md bg-slate-50">
               <div className="text-[11px] text-slate-500">
-                {partyType === 'customer' ? 'Total Billed' : 'Total Purchased'}
+                {partyType === 'customer' ? t('जम्मा बिल', 'Total Billed') : t('जम्मा खरिद', 'Total Purchased')}
               </div>
               <div className="font-mono tabular-nums text-sm font-bold text-slate-900 mt-0.5">
                 {formatMoney(partyType === 'customer' ? totalDebit : totalCredit, currency)}
@@ -300,7 +310,7 @@ export function PartyLedgerModal({
             </div>
             <div className="p-3 border border-slate-200 rounded-md bg-slate-50">
               <div className="text-[11px] text-slate-500">
-                {partyType === 'customer' ? 'Payments Received' : 'Payments Made'}
+                {partyType === 'customer' ? t('प्राप्त भुक्तानी', 'Payments Received') : t('गरिएको भुक्तानी', 'Payments Made')}
               </div>
               <div className="font-mono tabular-nums text-sm font-bold text-[#107c41] mt-0.5">
                 {formatMoney(partyType === 'customer' ? totalCredit : totalDebit, currency)}
@@ -308,7 +318,7 @@ export function PartyLedgerModal({
             </div>
             <div className="p-3 border border-slate-200 rounded-md bg-amber-50/70">
               <div className="text-[11px] text-amber-800">
-                {partyType === 'customer' ? 'Current Udhaaro Due' : 'Current Balance Owed'}
+                {partyType === 'customer' ? t('बाँकी उधारो', 'Current Udhaaro Due') : t('तिर्न बाँकी रकम', 'Current Balance Owed')}
               </div>
               <div className="font-mono tabular-nums text-sm font-bold text-amber-900 mt-0.5">
                 {formatMoney(dueAmount, currency)}
@@ -322,20 +332,20 @@ export function PartyLedgerModal({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-semibold text-[#0d6835] flex items-center gap-1.5">
                   <MessageSquare className="w-3.5 h-3.5" />
-                  <span>Send Payment Reminder</span>
+                  <span>{t('भुक्तानी स्मरण पठाउनुहोस्', 'Send Payment Reminder')}</span>
                 </div>
                 <div className="inline-flex items-center p-0.5 bg-white border border-slate-200 rounded text-[11px]">
                   <button
                     type="button"
-                    onClick={() => setLang('ne')}
-                    className={`px-2 py-0.5 rounded font-medium ${lang === 'ne' ? 'bg-[#107c41] text-white' : 'text-slate-600'}`}
+                    onClick={() => setMsgLang('ne')}
+                    className={`px-2 py-0.5 rounded font-medium ${msgLang === 'ne' ? 'bg-[#107c41] text-white' : 'text-slate-600'}`}
                   >
                     Nepali
                   </button>
                   <button
                     type="button"
-                    onClick={() => setLang('en')}
-                    className={`px-2 py-0.5 rounded font-medium ${lang === 'en' ? 'bg-[#107c41] text-white' : 'text-slate-600'}`}
+                    onClick={() => setMsgLang('en')}
+                    className={`px-2 py-0.5 rounded font-medium ${msgLang === 'en' ? 'bg-[#107c41] text-white' : 'text-slate-600'}`}
                   >
                     English
                   </button>
@@ -351,7 +361,7 @@ export function PartyLedgerModal({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-md"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    {sendingSms ? 'Sending...' : 'SparrowSMS / Twilio'}
+                    {sendingSms ? t('पठाइँदै...', 'Sending...') : 'SparrowSMS / Twilio'}
                   </button>
                 )}
                 <a
@@ -360,13 +370,13 @@ export function PartyLedgerModal({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
                 >
-                  WhatsApp Reminder
+                  {t('WhatsApp स्मरण', 'WhatsApp Reminder')}
                 </a>
                 <a
                   href={smsHref}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md"
                 >
-                  SMS Link
+                  {t('SMS लिङ्क', 'SMS Link')}
                 </a>
                 <button
                   type="button"
@@ -374,7 +384,7 @@ export function PartyLedgerModal({
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md"
                 >
                   {copied ? <Check className="w-3.5 h-3.5 text-[#107c41]" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copied ? 'Copied' : 'Copy'}
+                  {copied ? t('कपी भयो', 'Copied') : t('कपी', 'Copy')}
                 </button>
               </div>
               {smsStatusText && (
@@ -388,19 +398,19 @@ export function PartyLedgerModal({
             <table className="w-full text-xs border-collapse min-w-[600px]">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                 <tr>
-                  <th className="px-3 py-2 text-left font-semibold">Date</th>
-                  <th className="px-3 py-2 text-left font-semibold">Ref #</th>
-                  <th className="px-3 py-2 text-left font-semibold">Particulars</th>
-                  <th className="px-3 py-2 text-right font-semibold">Debit</th>
-                  <th className="px-3 py-2 text-right font-semibold">Credit</th>
-                  <th className="px-3 py-2 text-right font-semibold">Running Bal.</th>
+                  <th className="px-3 py-2 text-left font-semibold">{t('मिति', 'Date')}</th>
+                  <th className="px-3 py-2 text-left font-semibold">{t('सन्दर्भ #', 'Ref #')}</th>
+                  <th className="px-3 py-2 text-left font-semibold">{t('विवरण', 'Particulars')}</th>
+                  <th className="px-3 py-2 text-right font-semibold">{t('डेबिट', 'Debit')}</th>
+                  <th className="px-3 py-2 text-right font-semibold">{t('क्रेडिट', 'Credit')}</th>
+                  <th className="px-3 py-2 text-right font-semibold">{t('बाँकी मौज्दात', 'Running Bal.')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {rows.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-3 py-10 text-center text-slate-400">
-                      No bills or payments recorded for this party yet.
+                      {t('यो पार्टीको कुनै बिल वा भुक्तानी अभिलेख छैन।', 'No bills or payments recorded for this party yet.')}
                     </td>
                   </tr>
                 ) : (
@@ -442,7 +452,9 @@ export function PartyLedgerModal({
             ) : (
               <ArrowUpRight className="w-3.5 h-3.5" />
             )}
-            {partyType === 'customer' ? 'Record Payment In' : 'Record Payment Out'}
+            {partyType === 'customer'
+              ? t('भुक्तानी प्राप्त दर्ता', 'Record Payment In')
+              : t('भुक्तानी गरिएको दर्ता', 'Record Payment Out')}
           </button>
           <div className="flex items-center gap-2">
             <button
@@ -451,14 +463,14 @@ export function PartyLedgerModal({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md"
             >
               <Printer className="w-3.5 h-3.5" />
-              Print Statement
+              {t('विवरण प्रिन्ट', 'Print Statement')}
             </button>
             <button
               type="button"
               onClick={onClose}
               className="px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200/70 rounded-md"
             >
-              Close
+              {t('बन्द गर्नुहोस्', 'Close')}
             </button>
           </div>
         </div>

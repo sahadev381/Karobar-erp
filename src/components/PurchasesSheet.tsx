@@ -23,6 +23,7 @@ import { exportSheetFile } from '../lib/excelIO';
 import { formatDisplayDate } from '../lib/nepaliDate';
 import { ActiveCellInfo, GridColumn, SpreadsheetGrid } from './SpreadsheetGrid';
 import { DualDatePicker } from './DualDatePicker';
+import { useLanguage } from '../context/LanguageContext';
 
 interface PurchasesSheetProps {
   currency: CurrencyCode;
@@ -64,6 +65,7 @@ export function PurchasesSheet({
   onDeletePurchaseReturn,
   onActiveCellChange,
 }: PurchasesSheetProps) {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'bills' | 'returns'>('bills');
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
@@ -137,21 +139,21 @@ export function PurchasesSheet({
       { key: 'poNo', header: 'PO #', mono: true, getValue: (r) => r.poNo },
       {
         key: 'date',
-        header: 'मिति (AD / BS)',
+        header: t('मिति (AD / BS)', 'Date (AD / BS)'),
         mono: true,
         getValue: (r) => formatDisplayDate(r.date, 'ad_bs'),
       },
       {
         key: 'supplierName',
-        header: 'आपूर्तिकर्ता',
+        header: t('आपूर्तिकर्ता', 'Supplier'),
         getValue: (r) => r.supplierName,
-        summary: (rows) => `${rows.filter((x) => x.status !== 'Cancelled').length} सक्रिय PO`,
+        summary: (rows) => `${rows.filter((x) => x.status !== 'Cancelled').length} ${t('सक्रिय PO', 'active PO')}`,
       },
       { key: 'sku', header: 'SKU', mono: true, getValue: (r) => r.sku },
-      { key: 'productName', header: 'सामान', getValue: (r) => r.productName },
+      { key: 'productName', header: t('सामान', 'Product'), getValue: (r) => r.productName },
       {
         key: 'qty',
-        header: 'परिमाण',
+        header: t('परिमाण', 'Qty'),
         mono: true,
         align: 'right',
         getValue: (r) => r.qty,
@@ -159,7 +161,7 @@ export function PurchasesSheet({
       },
       {
         key: 'unitCost',
-        header: 'एकाइ लागत',
+        header: t('एकाइ लागत', 'Unit Cost'),
         mono: true,
         align: 'right',
         getValue: (r) => r.unitCost,
@@ -167,7 +169,7 @@ export function PurchasesSheet({
       },
       {
         key: 'totalCost',
-        header: 'कुल लागत',
+        header: t('कुल लागत', 'Total Cost'),
         mono: true,
         align: 'right',
         getValue: (r) => r.totalCost,
@@ -185,7 +187,7 @@ export function PurchasesSheet({
       },
       {
         key: 'vatMode',
-        header: 'VAT Mode',
+        header: t('भ्याट प्रकार', 'VAT Mode'),
         align: 'center',
         getValue: (r) => r.vatMode ?? 'legacy',
         format: (v, row) => {
@@ -205,14 +207,14 @@ export function PurchasesSheet({
             );
           }
           if (m === 'none') {
-            return <span className="text-[11px] text-slate-500">Non-VAT</span>;
+            return <span className="text-[11px] text-slate-500">{t('बिना भ्याट', 'Non-VAT')}</span>;
           }
           return <span className="text-[11px] text-slate-400">—</span>;
         },
       },
       {
         key: 'status',
-        header: 'डेलिभरी',
+        header: t('डेलिभरी', 'Delivery'),
         editable: false,
         type: 'select',
         options: PURCHASE_STATUSES,
@@ -220,7 +222,12 @@ export function PurchasesSheet({
         getValue: (r) => r.status,
         format: (v) => {
           const s = String(v);
-          const label = s === 'Received' ? 'प्राप्त भयो' : s === 'Cancelled' ? 'रद्द' : 'अर्डर गरियो';
+          const label =
+            s === 'Received'
+              ? t('प्राप्त भयो', 'Received')
+              : s === 'Cancelled'
+              ? t('रद्द', 'Cancelled')
+              : t('अर्डर गरियो', 'Ordered');
           const cls =
             s === 'Received' ? 'text-emerald-700 font-medium' : s === 'Cancelled' ? 'text-red-700 font-medium' : 'text-amber-700 font-medium';
           return <span className={`text-xs ${cls}`}>{label}</span>;
@@ -228,7 +235,7 @@ export function PurchasesSheet({
       },
       {
         key: 'paymentStatus',
-        header: 'भुक्तानी',
+        header: t('भुक्तानी', 'Payment'),
         editable: false,
         type: 'select',
         options: PAYMENT_STATUSES,
@@ -236,13 +243,14 @@ export function PurchasesSheet({
         getValue: (r) => r.paymentStatus,
         format: (v) => {
           const s = String(v);
-          const label = s === 'Paid' ? 'तिरेको' : s === 'Unpaid' ? 'बाँकी' : 'आंशिक';
+          const label =
+            s === 'Paid' ? t('तिरेको', 'Paid') : s === 'Unpaid' ? t('बाँकी', 'Unpaid') : t('आंशिक', 'Partial');
           const cls = s === 'Paid' ? 'text-emerald-700' : s === 'Unpaid' ? 'text-amber-700' : 'text-slate-700';
           return <span className={`text-xs font-medium ${cls}`}>{label}</span>;
         },
       },
     ],
-    [currency]
+    [currency, t]
   );
 
   const openAddModal = () => {
@@ -291,34 +299,34 @@ export function PurchasesSheet({
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-white">
-      <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
+      <div className="px-3 sm:px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
           <div className="inline-flex bg-slate-200/70 p-0.5 rounded-md text-xs">
             <button
               type="button"
               onClick={() => setActiveTab('bills')}
-              className={`px-2.5 py-1 rounded font-semibold transition-colors ${
+              className={`px-2.5 py-1 rounded font-semibold transition-colors whitespace-nowrap ${
                 activeTab === 'bills'
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Purchase Bills ({purchases.length})
+              {t('खरिद बिलहरू', 'Purchase Bills')} ({purchases.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('returns')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-colors ${
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-colors whitespace-nowrap ${
                 activeTab === 'returns'
                   ? 'bg-white text-red-700 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <RotateCcw className="w-3 h-3" />
-              Debit Notes ({purchaseReturns.length})
+              {t('डेबिट नोट', 'Debit Notes')} ({purchaseReturns.length})
             </button>
           </div>
-          <div className="relative">
+          <div className="relative flex-1 sm:flex-none min-w-[180px]">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -326,16 +334,16 @@ export function PurchasesSheet({
               onChange={(e) => setSearch(e.target.value)}
               placeholder={
                 activeTab === 'bills'
-                  ? 'PO #, आपूर्तिकर्ता, SKU खोज्नुहोस्...'
-                  : 'DN #, PO #, supplier, reason...'
+                  ? t('PO #, आपूर्तिकर्ता, SKU खोज्नुहोस्...', 'Search PO #, supplier, SKU...')
+                  : t('DN #, PO #, आपूर्तिकर्ता खोज्नुहोस्...', 'Search DN #, PO #, supplier, reason...')
               }
-              className="pl-8 pr-3 py-1.5 w-56 text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
+              className="pl-8 pr-3 py-1.5 w-full sm:w-56 text-xs bg-white border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
             />
           </div>
           {activeTab === 'bills' && (
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
               <Lock className="w-3 h-3" />
-              हेर्ने मात्र
+              {t('हेर्ने मात्र', 'Read-only')}
             </span>
           )}
         </div>
@@ -351,7 +359,7 @@ export function PurchasesSheet({
               }`}
             >
               <BellRing className={`w-3.5 h-3.5 ${restockDueCount > 0 ? 'text-amber-700' : 'text-[#107c41]'}`} />
-              <span>WhatsApp रिमाइन्डर</span>
+              <span>{t('WhatsApp रिमाइन्डर', 'WhatsApp Reminders')}</span>
               {restockDueCount > 0 && (
                 <span className="font-mono tabular-nums text-[11px] font-bold text-amber-800">
                   ({restockDueCount})
@@ -415,20 +423,20 @@ export function PurchasesSheet({
             <button
               type="button"
               onClick={openAddModal}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
-              नयाँ खरिद (PO)
+              {t('नयाँ खरिद (PO)', 'New Purchase (PO)')}
             </button>
           ) : (
             onCreatePurchaseReturn && (
               <button
                 type="button"
                 onClick={() => setShowAddReturn(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-md"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-md whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
-                New Debit Note
+                {t('नयाँ डेबिट नोट', 'New Debit Note')}
               </button>
             )
           )}
@@ -440,15 +448,18 @@ export function PurchasesSheet({
           rows={filtered}
           columns={columns}
           onActiveCellChange={onActiveCellChange}
-          emptyTitle="कुनै खरिद अर्डर छैन"
-          emptyDescription="आपूर्तिकर्ताबाट सामान खरिद गर्दा यहाँ अभिलेख राख्नुहोस्। सबै पुराना रोहरू सुरक्षित रूपमा लक गरिएका छन्।"
+          emptyTitle={t('कुनै खरिद अर्डर छैन', 'No purchase orders yet')}
+          emptyDescription={t(
+            'आपूर्तिकर्ताबाट सामान खरिद गर्दा यहाँ अभिलेख राख्नुहोस्। सबै पुराना रोहरू सुरक्षित रूपमा लक गरिएका छन्।',
+            'Log supplier restocks and VAT purchase bills here. Existing rows stay strictly read-only.'
+          )}
           emptyAction={
             <button
               type="button"
               onClick={openAddModal}
               className="px-4 py-2 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
             >
-              पहिलो PO बनाउनुहोस्
+              {t('पहिलो PO बनाउनुहोस्', 'Create First PO')}
             </button>
           }
         />
@@ -459,9 +470,14 @@ export function PurchasesSheet({
               <div className="w-11 h-11 rounded-full bg-red-50 text-red-600 flex items-center justify-center mb-3">
                 <RotateCcw className="w-5 h-5" />
               </div>
-              <h3 className="text-sm font-semibold text-slate-900">No Debit Notes Recorded</h3>
+              <h3 className="text-sm font-semibold text-slate-900">
+                {t('कुनै डेबिट नोट दर्ता छैन', 'No Debit Notes Recorded')}
+              </h3>
               <p className="text-xs text-slate-500 mt-1 max-w-sm">
-                Record damaged or returned supplier stock here. Creating a debit note deducts inventory, adjusts supplier payable or refunds your account, and updates IRD Kharid Khata.
+                {t(
+                  'बिग्रिएको वा आपूर्तिकर्तालाई फिर्ता गरेको सामान यहाँ दर्ता गर्नुहोस्। स्टक घट्छ र IRD खरिद खाता अद्यावधिक हुन्छ।',
+                  'Record damaged or returned supplier stock here. Creating a debit note deducts inventory, adjusts supplier payable or refunds your account, and updates IRD Kharid Khata.'
+                )}
               </p>
               {onCreatePurchaseReturn && (
                 <button
@@ -469,7 +485,7 @@ export function PurchasesSheet({
                   onClick={() => setShowAddReturn(true)}
                   className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-md"
                 >
-                  Create First Debit Note
+                  {t('पहिलो डेबिट नोट बनाउनुहोस्', 'Create First Debit Note')}
                 </button>
               )}
             </div>
@@ -477,17 +493,17 @@ export function PurchasesSheet({
             <table className="w-full text-xs border-collapse min-w-[920px]">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 sticky top-0 z-10">
                 <tr>
-                  <th className="px-3 py-2 text-left font-semibold">Debit Note #</th>
-                  <th className="px-3 py-2 text-left font-semibold">Date (AD / BS)</th>
+                  <th className="px-3 py-2 text-left font-semibold">{t('डेबिट नोट #', 'Debit Note #')}</th>
+                  <th className="px-3 py-2 text-left font-semibold">{t('मिति (AD / BS)', 'Date (AD / BS)')}</th>
                   <th className="px-3 py-2 text-left font-semibold">PO #</th>
-                  <th className="px-3 py-2 text-left font-semibold">Supplier</th>
-                  <th className="px-3 py-2 text-left font-semibold">Items</th>
-                  <th className="px-3 py-2 text-right font-semibold">Subtotal</th>
-                  <th className="px-3 py-2 text-right font-semibold">VAT</th>
-                  <th className="px-3 py-2 text-right font-semibold">Total Refund</th>
-                  <th className="px-3 py-2 text-left font-semibold">Method</th>
-                  <th className="px-3 py-2 text-left font-semibold">Reason</th>
-                  {onDeletePurchaseReturn && <th className="px-3 py-2 text-center font-semibold">Action</th>}
+                  <th className="px-3 py-2 text-left font-semibold">{t('आपूर्तिकर्ता', 'Supplier')}</th>
+                  <th className="px-3 py-2 text-left font-semibold">{t('सामान', 'Items')}</th>
+                  <th className="px-3 py-2 text-right font-semibold">{t('उप-जम्मा', 'Subtotal')}</th>
+                  <th className="px-3 py-2 text-right font-semibold">{t('भ्याट', 'VAT')}</th>
+                  <th className="px-3 py-2 text-right font-semibold">{t('जम्मा फिर्ता', 'Total Refund')}</th>
+                  <th className="px-3 py-2 text-left font-semibold">{t('माध्यम', 'Method')}</th>
+                  <th className="px-3 py-2 text-left font-semibold">{t('कारण', 'Reason')}</th>
+                  {onDeletePurchaseReturn && <th className="px-3 py-2 text-center font-semibold">{t('कार्य', 'Action')}</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -558,12 +574,12 @@ export function PurchasesSheet({
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-lg shadow-xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">New Purchase Order</h2>
+              <h2 className="text-sm font-semibold text-slate-900">{t('नयाँ खरिद अर्डर (PO)', 'New Purchase Order')}</h2>
               <button type="button" onClick={() => setShowAdd(false)} className="p-1 text-slate-400 hover:text-slate-700">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={submitAdd} className="p-5 grid grid-cols-2 gap-3 text-xs">
+            <form onSubmit={submitAdd} className="p-5 grid grid-cols-2 gap-3 text-xs max-h-[82vh] overflow-y-auto">
               <div>
                 <label className="block font-medium text-slate-700 mb-1">PO #</label>
                 <input
@@ -575,14 +591,14 @@ export function PurchasesSheet({
                 />
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">खरिद मिति (BS / AD)</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('खरिद मिति (BS / AD)', 'Purchase Date (BS / AD)')}</label>
                 <DualDatePicker
                   value={date}
                   onChange={setDate}
                 />
               </div>
               <div className="col-span-2">
-                <label className="block font-medium text-slate-700 mb-1">Product</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('सामान', 'Product')}</label>
                 <select
                   value={selectedProductId}
                   onChange={(e) => {
@@ -599,15 +615,15 @@ export function PurchasesSheet({
                 >
                   {products.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.sku} — {p.name} (Stock: {p.stockQty})
+                      {p.sku} — {p.name} ({t('स्टक', 'Stock')}: {p.stockQty})
                     </option>
                   ))}
-                  <option value="">Manual / Custom Item</option>
+                  <option value="">{t('म्यानुअल / अन्य सामान', 'Manual / Custom Item')}</option>
                 </select>
               </div>
               {!selectedProductId && (
                 <div className="col-span-2">
-                  <label className="block font-medium text-slate-700 mb-1">Item Name</label>
+                  <label className="block font-medium text-slate-700 mb-1">{t('सामानको नाम', 'Item Name')}</label>
                   <input
                     type="text"
                     required
@@ -618,7 +634,7 @@ export function PurchasesSheet({
                 </div>
               )}
               <div className="col-span-2">
-                <label className="block font-medium text-slate-700 mb-1">Supplier</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('आपूर्तिकर्ता', 'Supplier')}</label>
                 <input
                   type="text"
                   list="po-suppliers-list"
@@ -652,7 +668,7 @@ export function PurchasesSheet({
                       }}
                       className="accent-[#107c41]"
                     />
-                    Enter in {selectedProduct!.packUnit} (1 {selectedProduct!.packUnit} = {selectedProduct!.packSize} {selectedProduct!.unit})
+                    {selectedProduct!.packUnit} {t('मा राख्नुहोस्', 'mode')} (1 {selectedProduct!.packUnit} = {selectedProduct!.packSize} {selectedProduct!.unit})
                   </label>
                   {enterInPack && (
                     <span className="font-mono text-[11px] text-slate-600">
@@ -663,7 +679,7 @@ export function PurchasesSheet({
               )}
               <div>
                 <label className="block font-medium text-slate-700 mb-1">
-                  Quantity ({selectedHasPack && enterInPack ? selectedProduct!.packUnit : selectedProduct?.unit || 'units'})
+                  {t('परिमाण', 'Quantity')} ({selectedHasPack && enterInPack ? selectedProduct!.packUnit : selectedProduct?.unit || 'units'})
                 </label>
                 <input
                   type="number"
@@ -677,7 +693,7 @@ export function PurchasesSheet({
               </div>
               <div>
                 <label className="block font-medium text-slate-700 mb-1">
-                  Cost per {selectedHasPack && enterInPack ? selectedProduct!.packUnit : selectedProduct?.unit || 'unit'}
+                  {t('प्रति एकाइ लागत', 'Cost per')} {selectedHasPack && enterInPack ? selectedProduct!.packUnit : selectedProduct?.unit || 'unit'}
                 </label>
                 <input
                   type="number"
@@ -690,19 +706,19 @@ export function PurchasesSheet({
                 />
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">VAT Mode (IRD Kharid Khata)</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('भ्याट प्रकार (IRD खरिद खाता)', 'VAT Mode (IRD Kharid Khata)')}</label>
                 <select
                   value={vatMode}
                   onChange={(e) => setVatMode(e.target.value as PurchaseVatMode)}
                   className="w-full px-3 py-2 border border-slate-200 rounded-md focus:border-[#107c41] outline-none bg-white"
                 >
-                  <option value="none">Non-VAT / Exempt (0%)</option>
-                  <option value="inclusive">VAT Inclusive (Unit Cost includes VAT)</option>
-                  <option value="exclusive">VAT Exclusive (+VAT added on top)</option>
+                  <option value="none">{t('बिना भ्याट / छुट (0%)', 'Non-VAT / Exempt (0%)')}</option>
+                  <option value="inclusive">{t('भ्याट सहित (Incl.)', 'VAT Inclusive (Unit Cost includes VAT)')}</option>
+                  <option value="exclusive">{t('भ्याट बाहेक (+VAT थपिने)', 'VAT Exclusive (+VAT added on top)')}</option>
                 </select>
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">VAT Rate (%)</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('भ्याट दर (%)', 'VAT Rate (%)')}</label>
                 <input
                   type="number"
                   step="any"
@@ -715,18 +731,18 @@ export function PurchasesSheet({
                 />
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Delivery Status</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('डेलिभरी अवस्था', 'Delivery Status')}</label>
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as PurchaseStatus)}
                   className="w-full px-3 py-2 border border-slate-200 rounded-md focus:border-[#107c41] outline-none bg-white"
                 >
-                  <option value="Ordered">Ordered (Pending)</option>
-                  <option value="Received">Received (Add Stock Now)</option>
+                  <option value="Ordered">{t('अर्डर गरियो (पेन्डिङ)', 'Ordered (Pending)')}</option>
+                  <option value="Received">{t('प्राप्त भयो (स्टक थप्नुहोस्)', 'Received (Add Stock Now)')}</option>
                 </select>
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Payment Status</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('भुक्तानी अवस्था', 'Payment Status')}</label>
                 <select
                   value={paymentStatus}
                   onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
@@ -743,17 +759,17 @@ export function PurchasesSheet({
                 {vatMode !== 'none' && (
                   <>
                     <div className="flex items-center justify-between text-[11px] text-slate-500">
-                      <span>Taxable Base Value</span>
+                      <span>{t('कर योग्य रकम', 'Taxable Base Value')}</span>
                       <span className="font-mono tabular-nums">{formatMoney(computedVatPreview.base, currency)}</span>
                     </div>
                     <div className="flex items-center justify-between text-[11px] text-blue-700">
-                      <span>Input VAT ({vatRate}%)</span>
+                      <span>{t('खरिद भ्याट', 'Input VAT')} ({vatRate}%)</span>
                       <span className="font-mono tabular-nums">{formatMoney(computedVatPreview.vat, currency)}</span>
                     </div>
                   </>
                 )}
                 <div className="flex items-center justify-between pt-0.5">
-                  <span className="text-slate-600 font-medium">Total Purchase Bill</span>
+                  <span className="text-slate-600 font-medium">{t('जम्मा खरिद बिल', 'Total Purchase Bill')}</span>
                   <span className="text-base font-bold font-mono tabular-nums text-slate-900">
                     {formatMoney(computedVatPreview.grand, currency)}
                   </span>
@@ -761,14 +777,14 @@ export function PurchasesSheet({
               </div>
               <div className="col-span-2 pt-2 flex items-center justify-end gap-2">
                 <button type="button" onClick={() => setShowAdd(false)} className="px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-md">
-                  Cancel
+                  {t('रद्द', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
                   className="px-4 py-2 text-xs font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-60 rounded-md"
                 >
-                  {saving ? 'Saving...' : 'Save PO'}
+                  {saving ? t('बचत हुँदै...', 'Saving...') : t('PO बचत गर्नुहोस्', 'Save PO')}
                 </button>
               </div>
             </form>
@@ -827,6 +843,7 @@ function NewDebitNoteModal({
   onClose,
   onSubmit,
 }: NewDebitNoteModalProps) {
+  const { t } = useLanguage();
   const [debitNoteNo, setDebitNoteNo] = useState(nextDebitNoteNo);
   const [date, setDate] = useState(todayIso());
   const [poNo, setPoNo] = useState('');
@@ -966,9 +983,9 @@ function NewDebitNoteModal({
       <div className="bg-white border border-slate-200 rounded-lg w-full max-w-2xl max-h-[92vh] flex flex-col shadow-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">New Debit Note (Purchase Return)</h2>
+            <h2 className="text-sm font-semibold text-slate-900">{t('नयाँ डेबिट नोट (खरिद फिर्ता)', 'New Debit Note (Purchase Return)')}</h2>
             <p className="text-[11px] text-slate-500">
-              Deducts returned stock and lowers supplier payable (or refunds account). Syncs to IRD Kharid Khata.
+              {t('फिर्ता गरिएको स्टक घट्छ र आपूर्तिकर्तालाई तिर्नुपर्ने रकम समायोजन हुन्छ।', 'Deducts returned stock and lowers supplier payable (or refunds account). Syncs to IRD Kharid Khata.')}
             </p>
           </div>
           <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700">
@@ -985,7 +1002,7 @@ function NewDebitNoteModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Debit Note #</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('डेबिट नोट #', 'Debit Note #')}</label>
               <input
                 type="text"
                 required
@@ -995,17 +1012,17 @@ function NewDebitNoteModal({
               />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Date (BS / AD)</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('मिति (BS / AD)', 'Date (BS / AD)')}</label>
               <DualDatePicker value={date} onChange={setDate} />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Original PO # (optional)</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('मूल PO # (ऐच्छिक)', 'Original PO # (optional)')}</label>
               <select
                 value={poNo}
                 onChange={(e) => handleSelectPo(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-200 rounded-md focus:border-[#107c41] outline-none bg-white"
               >
-                <option value="">Manual Return (No PO)</option>
+                <option value="">{t('म्यानुअल फिर्ता (PO बिना)', 'Manual Return (No PO)')}</option>
                 {Array.from(new Set(activePurchases.map((p) => p.poNo))).map((num) => (
                   <option key={num} value={num}>
                     {num}
@@ -1017,7 +1034,7 @@ function NewDebitNoteModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Supplier</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('आपूर्तिकर्ता', 'Supplier')}</label>
               <input
                 type="text"
                 list="dn-suppliers-list"
@@ -1033,17 +1050,17 @@ function NewDebitNoteModal({
               </datalist>
               {linkedSupplier && (
                 <p className="text-[10.5px] text-slate-500 mt-0.5 font-mono">
-                  Current payable: {formatMoney(linkedSupplier.balanceOwed, currency)}
+                  {t('तिर्न बाँकी', 'Current payable')}: {formatMoney(linkedSupplier.balanceOwed, currency)}
                 </p>
               )}
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Reason / Note</label>
+              <label className="block font-medium text-slate-700 mb-1">{t('कारण / कैफियत', 'Reason / Note')}</label>
               <input
                 type="text"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="Damaged batch, wrong item, short expiry..."
+                placeholder={t('बिग्रिएको ब्याच, गलत सामान...', 'Damaged batch, wrong item, short expiry...')}
                 className="w-full px-3 py-2 border border-slate-200 rounded-md focus:border-[#107c41] outline-none"
               />
             </div>
@@ -1051,7 +1068,7 @@ function NewDebitNoteModal({
 
           <div className="border border-slate-200 rounded-md overflow-hidden">
             <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <span className="font-semibold text-slate-700">Returned Items</span>
+              <span className="font-semibold text-slate-700">{t('फिर्ता सामानहरू', 'Returned Items')}</span>
               <button
                 type="button"
                 onClick={() =>
@@ -1225,15 +1242,15 @@ function NewDebitNoteModal({
 
             <div className="bg-slate-50 border border-slate-200 rounded-md p-3 space-y-1.5">
               <div className="flex items-center justify-between text-slate-600">
-                <span>Subtotal</span>
+                <span>{t('उप-जम्मा', 'Subtotal')}</span>
                 <span className="font-mono tabular-nums">{formatMoney(subtotal, currency)}</span>
               </div>
               <div className="flex items-center justify-between text-blue-700">
-                <span>Input VAT Reversal</span>
+                <span>{t('खरिद भ्याट फिर्ता', 'Input VAT Reversal')}</span>
                 <span className="font-mono tabular-nums">{formatMoney(taxAmount, currency)}</span>
               </div>
               <div className="pt-1.5 border-t border-slate-200 flex items-center justify-between">
-                <span className="font-semibold text-slate-900">Total Debit Note</span>
+                <span className="font-semibold text-slate-900">{t('जम्मा डेबिट नोट', 'Total Debit Note')}</span>
                 <span className="text-base font-bold font-mono tabular-nums text-red-700">
                   {formatMoney(totalRefund, currency)}
                 </span>
@@ -1247,14 +1264,14 @@ function NewDebitNoteModal({
               onClick={onClose}
               className="px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-md"
             >
-              Cancel
+              {t('रद्द', 'Cancel')}
             </button>
             <button
               type="submit"
               disabled={saving}
               className="px-4 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 disabled:opacity-60 rounded-md"
             >
-              {saving ? 'Saving...' : 'Issue Debit Note'}
+              {saving ? t('बचत हुँदै...', 'Saving...') : t('डेबिट नोट जारी गर्नुहोस्', 'Issue Debit Note')}
             </button>
           </div>
         </form>

@@ -169,3 +169,90 @@ export function buildPosReceiptWhatsAppHref(params: {
     ? `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`
     : `https://wa.me/?text=${encodeURIComponent(msg)}`;
 }
+
+export function buildDailyClosingWhatsAppHref(params: {
+  shopName: string;
+  ownerPhone?: string;
+  dateAd: string;
+  dateBs?: string;
+  billCount: number;
+  totalSales: number;
+  grossProfit: number;
+  expenses: number;
+  cashSales: number;
+  digitalSales: number;
+  bankCardSales: number;
+  creditSales: number;
+  lowStockCount: number;
+  outOfStockCount: number;
+  chequesDueCount: number;
+  totalReceivables: number;
+}): string {
+  const netDay = params.grossProfit - params.expenses;
+  const msg = [
+    `*${params.shopName} — Daily Closing Summary*`,
+    `Date: ${params.dateAd}${params.dateBs ? ` (${params.dateBs})` : ''}`,
+    '',
+    `Bills: ${params.billCount}`,
+    `Total Sales: *${formatMoney(params.totalSales, 'NPR')}*`,
+    `  · Cash: ${formatMoney(params.cashSales, 'NPR')}`,
+    `  · Digital Wallet: ${formatMoney(params.digitalSales, 'NPR')}`,
+    `  · Bank / Card: ${formatMoney(params.bankCardSales, 'NPR')}`,
+    `  · Credit (Udhaaro): ${formatMoney(params.creditSales, 'NPR')}`,
+    '',
+    `Gross Profit: ${formatMoney(params.grossProfit, 'NPR')}`,
+    `Expenses: -${formatMoney(params.expenses, 'NPR')}`,
+    `*Day Net: ${formatMoney(netDay, 'NPR')}*`,
+    '',
+    `Open Receivables: ${formatMoney(params.totalReceivables, 'NPR')}`,
+    `Stock Alerts: ${params.outOfStockCount} out · ${params.lowStockCount} low`,
+    params.chequesDueCount > 0 ? `PDC Cheques Pending: ${params.chequesDueCount}` : '',
+  ]
+    .filter((line, idx, arr) => line !== '' || (idx > 0 && arr[idx - 1] !== ''))
+    .join('\n')
+    .trim();
+
+  const digits = normalizeNepalPhone(params.ownerPhone);
+  return digits
+    ? `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`
+    : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+}
+
+export function buildUdhaaroReminderWhatsAppHref(params: {
+  shopName: string;
+  customerName: string;
+  customerPhone?: string;
+  balanceDue: number;
+  ageDays?: number;
+  bucket?: string;
+  lang?: 'ne' | 'en';
+}): string {
+  const amt = formatMoney(params.balanceDue, 'NPR');
+  const ageInfo =
+    params.ageDays && params.ageDays > 0
+      ? params.lang === 'en'
+        ? ` (overdue ~${params.ageDays} days)`
+        : ` (करिब ${params.ageDays} दिन पुरानो)`
+      : '';
+  const msg =
+    params.lang === 'en'
+      ? [
+          `Namaste ${params.customerName} ji,`,
+          `Friendly payment reminder from *${params.shopName}*.`,
+          `Your outstanding balance is *${amt}*${ageInfo}.`,
+          'Kindly settle it at your earliest convenience. Thank you!',
+        ].join('\n')
+      : [
+          `नमस्ते ${params.customerName} ज्यू,`,
+          `*${params.shopName}* बाट विनम्र भुक्तानी स्मरण पत्र।`,
+          `तपाईंको बाँकी उधारो रकम *${amt}* छ${ageInfo}।`,
+          'कृपया सुविधा अनुसार छिट्टै भुक्तानी गरिदिनुहुन अनुरोध छ। धन्यवाद!',
+        ].join('\n');
+
+  const digits = normalizeNepalPhone(params.customerPhone);
+  return digits
+    ? `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`
+    : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+}
+
+

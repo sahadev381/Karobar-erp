@@ -403,7 +403,9 @@ export function exportIrdComplianceWorkbook(data: IrdComplianceExportData) {
   XLSX.writeFile(wb, `${safeShop}_IRD_Compliance_Pack_${safeFy}_${todayIso()}.xlsx`);
 }
 
-export function downloadTemplate(target: 'inventory' | 'sales' | 'expenses') {
+export function downloadTemplate(
+  target: 'inventory' | 'sales' | 'expenses' | 'customers' | 'suppliers' | 'purchases'
+) {
   if (target === 'inventory') {
     exportSheetFile(
       'Inventory_Template',
@@ -423,11 +425,32 @@ export function downloadTemplate(target: 'inventory' | 'sales' | 'expenses') {
       ],
       'xlsx'
     );
-  } else {
+  } else if (target === 'expenses') {
     exportSheetFile(
       'Expenses_Template',
       ['Ref No', 'Date', 'Category', 'Description', 'Amount', 'Payment Method'],
       [['EXP-201', todayIso(), 'Utilities', 'Monthly electricity bill', 185.0, 'Bank Transfer']],
+      'xlsx'
+    );
+  } else if (target === 'customers') {
+    exportSheetFile(
+      'Customers_Template',
+      ['Name', 'Phone', 'Email', 'Balance Due', 'Credit Limit', 'Notes'],
+      [['Ram Bahadur Shrestha', '9841000000', '', 0, 25000, 'Regular credit buyer']],
+      'xlsx'
+    );
+  } else if (target === 'suppliers') {
+    exportSheetFile(
+      'Suppliers_Template',
+      ['Name', 'Contact Person', 'Phone', 'Email', 'Lead Time Days', 'Balance Owed', 'Notes'],
+      [['Kathmandu Traders Pvt Ltd', 'Sita Gurung', '9851000000', '', 3, 0, 'Weekly delivery']],
+      'xlsx'
+    );
+  } else {
+    exportSheetFile(
+      'Purchases_Template',
+      ['PO No', 'Date', 'Supplier', 'SKU', 'Product Name', 'Qty', 'Unit Cost', 'VAT Mode', 'Status', 'Payment Status'],
+      [['PO-1001', todayIso(), 'Kathmandu Traders Pvt Ltd', 'SKU-101', 'Wai Wai Noodles Box', 10, 480, 'exclusive', 'Received', 'Paid']],
       'xlsx'
     );
   }

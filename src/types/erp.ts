@@ -83,12 +83,20 @@ export interface ShopPrefs {
   preventOutOfStock: boolean;
   defaultPriceTier: PriceTier;
   periodLockDate?: string;
+  rolePinHash?: string;
+  ownerWhatsapp?: string;
+  loyaltyEnabled?: boolean;
+  loyaltyEarnPerAmount?: number;
+  loyaltyPointValue?: number;
 }
 
 export const DEFAULT_SHOP_PREFS: ShopPrefs = {
   dateMode: 'ad_bs',
   preventOutOfStock: false,
   defaultPriceTier: 'retail',
+  loyaltyEnabled: true,
+  loyaltyEarnPerAmount: 100,
+  loyaltyPointValue: 1,
 };
 
 export const CURRENCIES: { code: CurrencyCode; symbol: string; label: string }[] = [
@@ -268,6 +276,7 @@ export interface Customer {
   email: string;
   balanceDue: number;
   creditLimit?: number;
+  loyaltyPoints?: number;
   notes: string;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
@@ -807,6 +816,42 @@ export interface TaxPayment {
   notes: string;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
+}
+
+export type AuditAction =
+  | 'VOID_SALE'
+  | 'DELETE_RECORD'
+  | 'STOCK_ADJUST'
+  | 'JOURNAL_POST'
+  | 'PAYROLL_PAID'
+  | 'BACKUP_RESTORE'
+  | 'BULK_IMPORT'
+  | 'SETTINGS_UPDATE'
+  | 'ROLE_UNLOCK';
+
+export const AUDIT_ACTIONS: AuditAction[] = [
+  'VOID_SALE',
+  'DELETE_RECORD',
+  'STOCK_ADJUST',
+  'JOURNAL_POST',
+  'PAYROLL_PAID',
+  'BACKUP_RESTORE',
+  'BULK_IMPORT',
+  'SETTINGS_UPDATE',
+  'ROLE_UNLOCK',
+];
+
+export interface AuditLog {
+  id: string;
+  ownerId: string;
+  action: AuditAction;
+  entityType: string;
+  refNo: string;
+  summary: string;
+  actorRole: StaffRole;
+  amount: number;
+  date: string;
+  createdAt?: Timestamp | null;
 }
 
 export function createDefaultBillTemplate(shopName = 'My Retail Shop'): BillTemplate {

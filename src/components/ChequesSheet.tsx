@@ -30,6 +30,7 @@ import { ChequeInput } from '../lib/erpService';
 import { exportSheetFile } from '../lib/excelIO';
 import { formatDisplayDate } from '../lib/nepaliDate';
 import { DualDatePicker } from './DualDatePicker';
+import { useLanguage } from '../context/LanguageContext';
 
 interface ChequesSheetProps {
   currency: CurrencyCode;
@@ -80,6 +81,7 @@ export function ChequesSheet({
   onUpdateChequeStatus,
   onDeleteCheque,
 }: ChequesSheetProps) {
+  const { t } = useLanguage();
   const [search, setSearch] = useState('');
   const [dirFilter, setDirFilter] = useState<'all' | ChequeDirection>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | ChequeStatus>('all');
@@ -147,6 +149,22 @@ export function ChequesSheet({
   }, [cheques, search, dirFilter, statusFilter]);
 
   const partyOptions = direction === 'Received' ? customers : suppliers;
+  const labelDirection = (d: ChequeDirection) =>
+    d === 'Received' ? t('प्राप्त', 'Received') : t('जारी', 'Issued');
+  const labelStatus = (s: ChequeStatus) => {
+    switch (s) {
+      case 'Pending':
+        return t('पेन्डिङ', 'Pending');
+      case 'Deposited':
+        return t('जम्मा गरिएको', 'Deposited');
+      case 'Cleared':
+        return t('क्लियर भयो', 'Cleared');
+      case 'Bounced':
+        return t('बाउन्स', 'Bounced');
+      case 'Void':
+        return t('रद्द', 'Void');
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -272,7 +290,7 @@ export function ChequesSheet({
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           <div className="p-3 rounded-lg border border-slate-200 bg-slate-50/70">
             <div className="flex items-center justify-between text-[11px] text-slate-500">
-              <span>Pending Received</span>
+              <span>{t('पेन्डिङ प्राप्त चेक', 'Pending Received')}</span>
               <ArrowDownLeft className="w-3.5 h-3.5 text-[#107c41]" />
             </div>
             <div className="mt-1 text-base font-bold font-mono tabular-nums text-slate-900">
@@ -281,7 +299,7 @@ export function ChequesSheet({
           </div>
           <div className="p-3 rounded-lg border border-slate-200 bg-slate-50/70">
             <div className="flex items-center justify-between text-[11px] text-slate-500">
-              <span>Pending Issued</span>
+              <span>{t('पेन्डिङ जारी चेक', 'Pending Issued')}</span>
               <ArrowUpRight className="w-3.5 h-3.5 text-amber-600" />
             </div>
             <div className="mt-1 text-base font-bold font-mono tabular-nums text-slate-900">
@@ -290,17 +308,17 @@ export function ChequesSheet({
           </div>
           <div className="p-3 rounded-lg border border-amber-200 bg-amber-50/70">
             <div className="flex items-center justify-between text-[11px] text-amber-800">
-              <span>Due ≤ 7 Days / Overdue</span>
+              <span>{t('≤ ७ दिन बाँकी / म्याद नाघेको', 'Due ≤ 7 Days / Overdue')}</span>
               <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />
             </div>
             <div className="mt-1 text-base font-bold font-mono tabular-nums text-amber-900">
-              {summary.dueSoonOrOverdue} cheque{summary.dueSoonOrOverdue === 1 ? '' : 's'}
-              {summary.bouncedCount > 0 ? ` · ${summary.bouncedCount} bounced` : ''}
+              {summary.dueSoonOrOverdue} {t('चेक', summary.dueSoonOrOverdue === 1 ? 'cheque' : 'cheques')}
+              {summary.bouncedCount > 0 ? ` · ${summary.bouncedCount} ${t('बाउन्स', 'bounced')}` : ''}
             </div>
           </div>
           <div className="p-3 rounded-lg border border-[#cde6d7] bg-[#f4fbf7]">
             <div className="flex items-center justify-between text-[11px] text-[#0d6835]">
-              <span>Cleared Total</span>
+              <span>{t('कुल क्लियर रकम', 'Cleared Total')}</span>
               <CheckCircle2 className="w-3.5 h-3.5 text-[#107c41]" />
             </div>
             <div className="mt-1 text-base font-bold font-mono tabular-nums text-[#0d6835]">
@@ -311,15 +329,15 @@ export function ChequesSheet({
 
         {/* Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:flex-none min-w-[180px]">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search cheque #, bank, party..."
-                className="pl-8 pr-3 py-1.5 w-52 bg-slate-50 border border-slate-200 rounded-md outline-none focus:bg-white focus:border-[#107c41]"
+                placeholder={t('चेक #, बैंक, पार्टी खोज्नुहोस्...', 'Search cheque #, bank, party...')}
+                className="pl-8 pr-3 py-1.5 w-full sm:w-52 bg-slate-50 border border-slate-200 rounded-md outline-none focus:bg-white focus:border-[#107c41]"
               />
             </div>
 
@@ -329,11 +347,11 @@ export function ChequesSheet({
                   key={d}
                   type="button"
                   onClick={() => setDirFilter(d)}
-                  className={`px-2.5 py-1 rounded font-medium ${
+                  className={`px-2.5 py-1 rounded font-medium whitespace-nowrap ${
                     dirFilter === d ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
                   }`}
                 >
-                  {d === 'all' ? 'All' : d}
+                  {d === 'all' ? t('सबै', 'All') : labelDirection(d)}
                 </button>
               ))}
             </div>
@@ -343,23 +361,23 @@ export function ChequesSheet({
               onChange={(e) => setStatusFilter(e.target.value as 'all' | ChequeStatus)}
               className="px-2 py-1.5 bg-white border border-slate-200 rounded-md outline-none focus:border-[#107c41]"
             >
-              <option value="all">All Statuses</option>
-              <option value="Pending">Pending</option>
-              <option value="Deposited">Deposited</option>
-              <option value="Cleared">Cleared</option>
-              <option value="Bounced">Bounced</option>
-              <option value="Void">Void</option>
+              <option value="all">{t('सबै अवस्था', 'All Statuses')}</option>
+              <option value="Pending">{labelStatus('Pending')}</option>
+              <option value="Deposited">{labelStatus('Deposited')}</option>
+              <option value="Cleared">{labelStatus('Cleared')}</option>
+              <option value="Bounced">{labelStatus('Bounced')}</option>
+              <option value="Void">{labelStatus('Void')}</option>
             </select>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleExport}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md"
             >
               <Download className="w-3.5 h-3.5" />
-              Export
+              {t('एक्सपोर्ट', 'Export')}
             </button>
             <button
               type="button"
@@ -367,10 +385,10 @@ export function ChequesSheet({
                 if (!accountId && accounts[0]?.id) setAccountId(accounts[0].id);
                 setShowAdd(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded-md whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
-              Record Cheque
+              {t('चेक दर्ता गर्नुहोस्', 'Record Cheque')}
             </button>
           </div>
         </div>
@@ -379,25 +397,35 @@ export function ChequesSheet({
       {/* Table */}
       <div className="flex-1 overflow-auto p-3 sm:p-4">
         <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
-          <table className="w-full text-xs text-left border-collapse">
+          <table className="w-full text-xs text-left border-collapse min-w-[780px]">
             <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wide text-slate-500">
               <tr>
-                <th className="px-3 py-2.5 font-semibold">Cheque #</th>
-                <th className="px-3 py-2.5 font-semibold">Type</th>
-                <th className="px-3 py-2.5 font-semibold">Party</th>
-                <th className="px-3 py-2.5 font-semibold">Bank & Account</th>
-                <th className="px-3 py-2.5 font-semibold">Cheque Date</th>
-                <th className="px-3 py-2.5 font-semibold text-right">Amount</th>
-                <th className="px-3 py-2.5 font-semibold text-center">Status</th>
-                <th className="px-3 py-2.5 font-semibold text-right">Actions</th>
+                <th className="px-3 py-2.5 font-semibold">{t('चेक #', 'Cheque #')}</th>
+                <th className="px-3 py-2.5 font-semibold">{t('प्रकार', 'Type')}</th>
+                <th className="px-3 py-2.5 font-semibold">{t('पार्टी', 'Party')}</th>
+                <th className="px-3 py-2.5 font-semibold">{t('बैंक र खाता', 'Bank & Account')}</th>
+                <th className="px-3 py-2.5 font-semibold">{t('चेक मिति', 'Cheque Date')}</th>
+                <th className="px-3 py-2.5 font-semibold text-right">{t('रकम', 'Amount')}</th>
+                <th className="px-3 py-2.5 font-semibold text-center">{t('अवस्था', 'Status')}</th>
+                <th className="px-3 py-2.5 font-semibold text-right">{t('कार्य', 'Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-slate-400">
-                    <Building2 className="w-6 h-6 mx-auto mb-2 text-slate-300" />
-                    No cheques found. Click <strong>Record Cheque</strong> to track post-dated cheques.
+                  <td colSpan={8} className="px-4 py-14 text-center">
+                    <div className="max-w-sm mx-auto space-y-2">
+                      <Building2 className="w-7 h-7 mx-auto text-slate-300" />
+                      <p className="text-sm font-semibold text-slate-700">
+                        {t('कुनै चेक अभिलेख भेटिएन', 'No cheques found')}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {t(
+                          'पोस्ट-डेटेड चेक (PDC) ट्र्याक गर्न "चेक दर्ता गर्नुहोस्" थिच्नुहोस्।',
+                          'Click Record Cheque to track post-dated cheques.'
+                        )}
+                      </p>
+                    </div>
                   </td>
                 </tr>
               ) : (
@@ -428,7 +456,7 @@ export function ChequesSheet({
                           ) : (
                             <ArrowUpRight className="w-3 h-3" />
                           )}
-                          {c.direction}
+                          {labelDirection(c.direction)}
                         </span>
                       </td>
                       <td className="px-3 py-2.5 font-medium text-slate-900">{c.partyName}</td>
@@ -445,17 +473,17 @@ export function ChequesSheet({
                         <div className="text-slate-800">{formatDisplayDate(c.chequeDate, dateMode)}</div>
                         {isOverdue && (
                           <span className="text-[10px] font-sans font-semibold text-red-600">
-                            Overdue ({Math.abs(days)}d)
+                            {t(`म्याद नाघेको (${Math.abs(days)} दिन)`, `Overdue (${Math.abs(days)}d)`)}
                           </span>
                         )}
                         {isDueSoon && (
                           <span className="text-[10px] font-sans font-semibold text-amber-700">
-                            {days === 0 ? 'Due today' : `Due in ${days}d`}
+                            {days === 0 ? t('आज म्याद', 'Due today') : t(`${days} दिनमा म्याद`, `Due in ${days}d`)}
                           </span>
                         )}
                         {c.status === 'Cleared' && c.clearedDate && (
                           <span className="text-[10px] font-sans text-[#0d6835]">
-                            Cleared {c.clearedDate}
+                            {t('क्लियर', 'Cleared')} {c.clearedDate}
                           </span>
                         )}
                       </td>
@@ -466,7 +494,7 @@ export function ChequesSheet({
                         <span
                           className={`inline-block px-2 py-0.5 rounded border text-[10.5px] font-semibold ${STATUS_BADGE[c.status]}`}
                         >
-                          {c.status}
+                          {labelStatus(c.status)}
                         </span>
                       </td>
                       <td className="px-3 py-2.5 text-right whitespace-nowrap">
@@ -478,7 +506,7 @@ export function ChequesSheet({
                               onClick={() => handleQuickStatus(c, 'Deposited')}
                               className="px-2 py-1 text-[10.5px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded disabled:opacity-50"
                             >
-                              Deposit
+                              {t('जम्मा', 'Deposit')}
                             </button>
                           )}
                           {(c.status === 'Pending' || c.status === 'Deposited') && (
@@ -489,7 +517,7 @@ export function ChequesSheet({
                                 onClick={() => openClearModal(c)}
                                 className="px-2 py-1 text-[10.5px] font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] rounded disabled:opacity-50"
                               >
-                                Clear
+                                {t('क्लियर', 'Clear')}
                               </button>
                               <button
                                 type="button"
@@ -497,7 +525,7 @@ export function ChequesSheet({
                                 onClick={() => handleQuickStatus(c, 'Bounced')}
                                 className="px-2 py-1 text-[10.5px] font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded disabled:opacity-50"
                               >
-                                Bounce
+                                {t('बाउन्स', 'Bounce')}
                               </button>
                             </>
                           )}
@@ -506,7 +534,7 @@ export function ChequesSheet({
                               type="button"
                               disabled={busy}
                               onClick={() => handleQuickStatus(c, 'Void')}
-                              title="Mark Void"
+                              title={t('रद्द चिन्ह लगाउनुहोस्', 'Mark Void')}
                               className="p-1 text-slate-400 hover:text-slate-700 rounded"
                             >
                               <Ban className="w-3.5 h-3.5" />
@@ -516,7 +544,7 @@ export function ChequesSheet({
                             type="button"
                             disabled={busy}
                             onClick={() => onDeleteCheque(c)}
-                            title="Delete cheque record"
+                            title={t('चेक अभिलेख मेटाउनुहोस्', 'Delete cheque record')}
                             className="p-1 text-slate-400 hover:text-red-600 rounded"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -537,12 +565,12 @@ export function ChequesSheet({
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md shadow-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-900">Record PDC Cheque</span>
+              <span className="text-xs font-bold text-slate-900">{t('PDC चेक दर्ता गर्नुहोस्', 'Record PDC Cheque')}</span>
               <button type="button" onClick={() => setShowAdd(false)} className="p-1 text-slate-400 hover:text-slate-700">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleSubmit} className="p-4 space-y-3 text-xs">
+            <form onSubmit={handleSubmit} className="p-4 space-y-3 text-xs max-h-[82vh] overflow-y-auto">
               <div className="grid grid-cols-2 gap-1.5 p-0.5 bg-slate-100 rounded-md">
                 {CHEQUE_DIRECTIONS.map((d) => (
                   <button
@@ -556,13 +584,13 @@ export function ChequesSheet({
                       direction === d ? 'bg-white text-[#0d6835] shadow-sm' : 'text-slate-600'
                     }`}
                   >
-                    {d === 'Received' ? 'Received (Customer)' : 'Issued (Supplier)'}
+                    {d === 'Received' ? t('प्राप्त (ग्राहक)', 'Received (Customer)') : t('जारी (आपूर्तिकर्ता)', 'Issued (Supplier)')}
                   </button>
                 ))}
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Cheque No.</label>
+                  <label className="block font-medium text-slate-700 mb-1">{t('चेक नं.', 'Cheque No.')}</label>
                   <input
                     type="text"
                     required
@@ -574,7 +602,7 @@ export function ChequesSheet({
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Amount ({currency})</label>
+                  <label className="block font-medium text-slate-700 mb-1">{t(`रकम (${currency})`, `Amount (${currency})`)}</label>
                   <input
                     type="number"
                     required
@@ -589,7 +617,7 @@ export function ChequesSheet({
               </div>
               <div>
                 <label className="block font-medium text-slate-700 mb-1">
-                  {direction === 'Received' ? 'Customer Name' : 'Supplier Name'}
+                  {direction === 'Received' ? t('ग्राहकको नाम', 'Customer Name') : t('आपूर्तिकर्ताको नाम', 'Supplier Name')}
                 </label>
                 <input
                   list="cheque-party-list"
@@ -597,7 +625,7 @@ export function ChequesSheet({
                   maxLength={100}
                   value={partyName}
                   onChange={(e) => setPartyName(e.target.value)}
-                  placeholder="Select or type party name"
+                  placeholder={t('पार्टी छान्नुहोस् वा लेख्नुहोस्', 'Select or type party name')}
                   className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md outline-none focus:border-[#107c41]"
                 />
                 <datalist id="cheque-party-list">
@@ -608,7 +636,7 @@ export function ChequesSheet({
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Issuing Bank Name</label>
+                  <label className="block font-medium text-slate-700 mb-1">{t('बैंकको नाम', 'Issuing Bank Name')}</label>
                   <input
                     type="text"
                     required
@@ -620,32 +648,32 @@ export function ChequesSheet({
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Target Account</label>
+                  <label className="block font-medium text-slate-700 mb-1">{t('लक्षित खाता', 'Target Account')}</label>
                   <select
                     value={accountId}
                     onChange={(e) => setAccountId(e.target.value)}
                     className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md bg-white outline-none focus:border-[#107c41]"
                   >
-                    <option value="">None / Unassigned</option>
+                    <option value="">{t('कुनै पनि होइन', 'None / Unassigned')}</option>
                     {accounts.map((a) => (
                       <option key={a.id} value={a.id}>{a.name}</option>
                     ))}
                   </select>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Issue Date</label>
+                  <label className="block font-medium text-slate-700 mb-1">{t('जारी मिति', 'Issue Date')}</label>
                   <DualDatePicker value={issueDate} onChange={setIssueDate} compact />
                 </div>
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Cheque / Due Date</label>
+                  <label className="block font-medium text-slate-700 mb-1">{t('चेक / भुक्तानी मिति', 'Cheque / Due Date')}</label>
                   <DualDatePicker value={chequeDate} onChange={setChequeDate} compact />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Bill / PO Ref (Optional)</label>
+                  <label className="block font-medium text-slate-700 mb-1">{t('बिल / PO सन्दर्भ (ऐच्छिक)', 'Bill / PO Ref (Optional)')}</label>
                   <input
                     type="text"
                     maxLength={40}
@@ -656,13 +684,13 @@ export function ChequesSheet({
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Notes</label>
+                  <label className="block font-medium text-slate-700 mb-1">{t('कैफियत', 'Notes')}</label>
                   <input
                     type="text"
                     maxLength={240}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Optional memo"
+                    placeholder={t('ऐच्छिक नोट', 'Optional memo')}
                     className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md outline-none focus:border-[#107c41]"
                   />
                 </div>
@@ -673,14 +701,14 @@ export function ChequesSheet({
                   onClick={() => setShowAdd(false)}
                   className="px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-100 rounded-md"
                 >
-                  Cancel
+                  {t('रद्द', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
                   className="px-4 py-1.5 font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-60 rounded-md"
                 >
-                  {saving ? 'Saving...' : 'Save Cheque'}
+                  {saving ? t('बचत हुँदै...', 'Saving...') : t('चेक बचत गर्नुहोस्', 'Save Cheque')}
                 </button>
               </div>
             </form>
@@ -694,7 +722,7 @@ export function ChequesSheet({
           <div className="bg-white border border-slate-200 rounded-lg w-full max-w-sm shadow-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
               <span className="text-xs font-bold text-slate-900">
-                Clear Cheque · {clearingCheque.chequeNo}
+                {t('चेक क्लियर', 'Clear Cheque')} · {clearingCheque.chequeNo}
               </span>
               <button type="button" onClick={() => setClearingCheque(null)} className="p-1 text-slate-400 hover:text-slate-700">
                 <X className="w-4 h-4" />
@@ -706,17 +734,17 @@ export function ChequesSheet({
                 <span className="font-bold text-[#0d6835]">{formatMoney(clearingCheque.amount, currency)}</span>
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Cleared Date</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('क्लियर भएको मिति', 'Cleared Date')}</label>
                 <DualDatePicker value={clearedDate} onChange={setClearedDate} compact />
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Bank / Cash Account</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('बैंक / नगद खाता', 'Bank / Cash Account')}</label>
                 <select
                   value={clearAccountId}
                   onChange={(e) => setClearAccountId(e.target.value)}
                   className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md bg-white outline-none focus:border-[#107c41]"
                 >
-                  <option value="">None (Status only)</option>
+                  <option value="">{t('कुनै पनि होइन (अवस्था मात्र)', 'None (Status only)')}</option>
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>{a.name}</option>
                   ))}
@@ -730,11 +758,15 @@ export function ChequesSheet({
                   className="mt-0.5 accent-[#107c41]"
                 />
                 <span>
-                  Auto-update account & party balance ({clearingCheque.direction === 'Received' ? '+Bank, −Customer Due' : '−Bank, −Supplier Payable'})
+                  {t('खाता र पार्टी बाँकी स्वतः अद्यावधिक गर्नुहोस्', 'Auto-update account & party balance')} (
+                  {clearingCheque.direction === 'Received'
+                    ? t('+बैंक, −ग्राहक बाँकी', '+Bank, −Customer Due')
+                    : t('−बैंक, −आपूर्तिकर्ता बाँकी', '−Bank, −Supplier Payable')}
+                  )
                 </span>
               </label>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Notes</label>
+                <label className="block font-medium text-slate-700 mb-1">{t('कैफियत', 'Notes')}</label>
                 <input
                   type="text"
                   maxLength={240}
@@ -749,14 +781,14 @@ export function ChequesSheet({
                   onClick={() => setClearingCheque(null)}
                   className="px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-100 rounded-md"
                 >
-                  Cancel
+                  {t('रद्द', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={updatingId === clearingCheque.id}
                   className="px-4 py-1.5 font-semibold text-white bg-[#107c41] hover:bg-[#0d6835] disabled:opacity-60 rounded-md"
                 >
-                  Confirm Cleared
+                  {t('क्लियर पुष्टि गर्नुहोस्', 'Confirm Cleared')}
                 </button>
               </div>
             </form>
